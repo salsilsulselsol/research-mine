@@ -1,5 +1,4 @@
 import { v } from "convex/values";
-import { makeFunctionReference } from "convex/server";
 import {
   internalMutation,
   mutation,
@@ -152,11 +151,7 @@ export const createJob = mutation({
     });
 
     if (args.autoStart ?? true) {
-      await ctx.scheduler.runAfter(
-        0,
-        makeFunctionReference<"action">("jobActions:extractPaper"),
-        { jobId }
-      );
+      // Paper extraction happens client-side via the arXiv API.
     }
 
     return { jobId };
@@ -484,15 +479,8 @@ export const maybeFinalize = internalMutation({
   },
 });
 
-async function scheduleStage(ctx: MutationCtx, jobId: Id<"jobs">, stage: StageKey) {
-  const action = {
-    paper_extract: "jobActions:extractPaper",
-    adaption_run: "jobActions:runAdaption",
-    baseline_run: "jobActions:runBaseline",
-    adapted_run: "jobActions:runAdapted",
-    finalize: "jobActions:finalizeJob",
-  }[stage];
-  await ctx.scheduler.runAfter(0, makeFunctionReference<"action">(action), { jobId });
+async function scheduleStage(_ctx: MutationCtx, _jobId: Id<"jobs">, _stage: StageKey) {
+  // Stages are no longer scheduled; extraction happens client-side.
 }
 
 async function addEvent(
