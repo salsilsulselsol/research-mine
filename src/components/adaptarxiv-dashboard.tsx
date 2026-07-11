@@ -1,7 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ExternalLink, FileText, Layers, Loader2, Search } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Database,
+  Download,
+  ExternalLink,
+  FileText,
+  Layers,
+  Loader2,
+  Search,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -12,8 +21,15 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
-import { fetchArxivPaper, type ArxivPaper } from "@/lib/arxiv-paper";
-import { SinglePaperAnalyzer, MultiPaperAnalyzer } from "@/components/research-gap-analyzer";
+import {
+  fetchArxivPaper,
+  fetchArxivPaperWithFullText,
+  type ArxivPaper,
+} from "@/lib/arxiv-paper";
+import {
+  SinglePaperAnalyzer,
+  MultiPaperAnalyzer,
+} from "@/components/research-gap-analyzer";
 
 const ARXIV_CATEGORIES = [
   { id: "cs.AI", label: "cs.AI — Artificial Intelligence" },
@@ -26,25 +42,76 @@ const ARXIV_CATEGORIES = [
   { id: "cs.SE", label: "cs.SE — Software Engineering" },
 ];
 
+const CACHE_KEY = "adaptarxiv_cache";
+const CACHE_TTL = 1000 * 60 * 60; // 1 hour
+
+type CacheData = {
+  papers: ArxivPaper[];
+  category: string;
+  timestamp: number;
+};
+
 export function AdaptArxivDashboard() {
   const [arxivUrl, setArxivUrl] = useState("");
   const [category, setCategory] = useState("cs.CL");
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const urlParam = params.get("arxivUrl");
-    if (urlParam) {
-      setArxivUrl(urlParam);
-    }
-  }, []);
   const [paperCount, setPaperCount] = useState(7);
   const [paper, setPaper] = useState<ArxivPaper | null>(null);
   const [papers, setPapers] = useState<ArxivPaper[]>([]);
   const [fetchLoading, setFetchLoading] = useState(false);
   const [batchLoading, setBatchLoading] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showAbstract, setShowAbstract] = useState<string | null>(null);
+  const [cacheInfo, setCacheInfo] = useState<string | null>(null);
+  const initialized = useRef(false);
 
+  /* Restore cache on mount */
+  useEffect(() => {
+    if (initialized.current) return;
+    initialized.current = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const urlParam = params.get("arxivUrl");
+    if (urlParam) {
+      setArxivUrl(urlParam);
+      return;
+    }
+
+    try {
+      const raw = localStorage.getItem(CACHE_KEY);
+      if (raw) {
+        const cache: CacheData = JSON.parse(raw);
+        if (Date.now() - cache.timestamp < CACHE_TTL && cache.papers.length > 0) {
+          setPapers(cache.papers);
+          setCategory(cache.category);
+          setCacheInfo(
+            `Cache dari ${new Date(cache.timestamp).toLocaleTimeString("id-ID")}`
+          );
+        }
+      }
+    } catch {
+      /* ignore corrupt cache */
+    }
+  }, []);
+
+  /* Save to cache */
+  const saveCache = useCallback((ps: ArxivPaper[], cat: string) => {
+    const data: CacheData = { papers: ps, category: cat, timestamp: Date.now() };
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    } catch {
+      /* quota exceeded, ignore */
+    }
+  }, []);
+
+  /* Clear cache */
+  function clearCache() {
+    localStorage.removeItem(CACHE_KEY);
+    setPapers([]);
+    setCacheInfo(null);
+  }
+
+  /* Fetch single paper */
   async function handleFetch() {
     setFetchLoading(true);
     setError(null);
@@ -55,8 +122,7 @@ export function AdaptArxivDashboard() {
         setError("Enter a valid arXiv URL (e.g. https://arxiv.org/abs/2009.05713)");
         return;
       }
-      const result = await fetchArxivPaper(id);
-      setPaper(result);
+      setPaper(await fetchArxivPaper(id));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to fetch paper");
     } finally {
@@ -64,20 +130,47 @@ export function AdaptArxivDashboard() {
     }
   }
 
+  /* Fetch latest papers by category */
   async function handleFetchLatest() {
     setBatchLoading(true);
     setError(null);
     setPapers([]);
+    setCacheInfo(null);
     try {
-      const res = await fetch(`/api/arxiv/latest?category=${category}&count=${paperCount}`);
+      const res = await fetch(
+        `/api/arxiv/latest?category=${category}&count=${paperCount}`
+      );
       const data = await res.json();
       if (!data.ok) throw new Error(data.error ?? "Failed to fetch");
       setPapers(data.papers);
+      saveCache(data.papers, category);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to fetch latest papers");
     } finally {
       setBatchLoading(false);
     }
+  }
+
+  /* Download full text for all fetched papers */
+  async function handleDownloadPdfs() {
+    setPdfLoading(true);
+    setError(null);
+    const updated = [...papers];
+    let progress = 0;
+    for (let i = 0; i < updated.length; i++) {
+      if (!updated[i].fullText) {
+        try {
+          const withText = await fetchArxivPaperWithFullText(updated[i].arxivId);
+          updated[i] = withText;
+        } catch {
+          /* skip failed PDFs */
+        }
+      }
+      progress++;
+    }
+    setPapers(updated);
+    saveCache(updated, category);
+    setPdfLoading(false);
   }
 
   return (
@@ -94,7 +187,26 @@ export function AdaptArxivDashboard() {
         </div>
       </div>
 
-      {/* Batch fetch — latest papers by category */}
+      {/* Cache info */}
+      {cacheInfo && (
+        <div className="flex items-center justify-between rounded-md border border-blue-500/20 bg-blue-500/5 px-4 py-2 text-xs text-blue-600">
+          <span>
+            <Database className="mr-1 inline h-3 w-3" />
+            {cacheInfo} — {papers.length} paper tersimpan
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 text-xs text-muted-foreground"
+            onClick={clearCache}
+          >
+            <Trash2 className="mr-1 h-3 w-3" />
+            Hapus cache
+          </Button>
+        </div>
+      )}
+
+      {/* Batch fetch */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-sm font-medium">
@@ -102,8 +214,8 @@ export function AdaptArxivDashboard() {
             Cari Paper Terbaru
           </CardTitle>
           <CardDescription>
-            Ambil 4-7 paper terbaru dari kategori arXiv, lalu analisis
-            mana yang paling doable untuk dibuat.
+            Ambil 4-7 paper terbaru dari kategori arXiv, lalu analisis mana yang
+            paling doable untuk dibuat.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -146,6 +258,30 @@ export function AdaptArxivDashboard() {
       {papers.length > 0 && (
         <>
           <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-sm text-muted-foreground">
+                {papers.length} paper ditemukan
+                {papers.some((p) => p.fullText) && (
+                  <span className="ml-1 text-emerald-500">
+                    — {papers.filter((p) => p.fullText).length} dengan full text
+                  </span>
+                )}
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleDownloadPdfs}
+                disabled={pdfLoading}
+              >
+                {pdfLoading ? (
+                  <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                ) : (
+                  <Download className="mr-1 h-3 w-3" />
+                )}
+                {pdfLoading ? "Downloading PDFs..." : "Download Full Text (PDF)"}
+              </Button>
+            </div>
+
             {papers.map((p, i) => (
               <Card key={p.arxivId}>
                 <CardHeader className="pb-3">
@@ -164,6 +300,11 @@ export function AdaptArxivDashboard() {
                           {p.published
                             ? ` — ${new Date(p.published).toLocaleDateString("id-ID")}`
                             : ""}
+                          {p.fullText && (
+                            <BadgeText className="ml-2 text-emerald-500">
+                              PDF loaded
+                            </BadgeText>
+                          )}
                         </CardDescription>
                       </div>
                     </div>
@@ -189,10 +330,14 @@ export function AdaptArxivDashboard() {
                       type="button"
                       className="mt-1 text-xs text-muted-foreground hover:underline"
                       onClick={() =>
-                        setShowAbstract(showAbstract === p.arxivId ? null : p.arxivId)
+                        setShowAbstract(
+                          showAbstract === p.arxivId ? null : p.arxivId
+                        )
                       }
                     >
-                      {showAbstract === p.arxivId ? "Sembunyikan" : "Selengkapnya"}
+                      {showAbstract === p.arxivId
+                        ? "Sembunyikan"
+                        : "Selengkapnya"}
                     </button>
                   )}
                   {showAbstract === p.arxivId && (
@@ -206,7 +351,11 @@ export function AdaptArxivDashboard() {
           </div>
 
           <MultiPaperAnalyzer
-            papers={papers.map((p) => ({ title: p.title, abstract: p.abstract }))}
+            papers={papers.map((p) => ({
+              title: p.title,
+              abstract: p.abstract,
+              fullText: p.fullText,
+            }))}
             disabled={false}
           />
         </>
@@ -292,6 +441,14 @@ export function AdaptArxivDashboard() {
         </>
       )}
     </div>
+  );
+}
+
+function BadgeText({ className, children }: { className?: string; children: React.ReactNode }) {
+  return (
+    <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium ${className ?? ""}`}>
+      {children}
+    </span>
   );
 }
 

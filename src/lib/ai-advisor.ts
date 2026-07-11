@@ -4,11 +4,13 @@ export type AnalysisType =
   | "experiment_suggestions"
   | "gap_analysis"
   | "article_ideas"
-  | "feasibility";
+  | "feasibility"
+  | "implementation_plan";
 
 export type PaperInfo = {
   title: string;
   abstract: string;
+  fullText?: string;
   technique?: string;
   baseline?: string;
 };
@@ -18,6 +20,7 @@ export type AdvisorRequest = {
   provider?: AdvisorProvider;
   paperTitle?: string;
   paperAbstract?: string;
+  paperFullText?: string;
   papers?: PaperInfo[];
   technique?: string;
   baseline?: string;
@@ -64,9 +67,48 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "- Complexity of the approach\n"
     + "- How easy it is to prototype\n"
     + "- Whether it can be done with free/cheap resources\n\n"
-    + "For each paper, give a quick feasibility score (1-10) and a brief reason. "
-    + "Then recommend the single most doable paper and explain exactly how to approach it. "
-    + "Respond in Bahasa Indonesia.",
+    + "For each paper, provide a feasibility score (1-10), a brief reason, "
+    + "whether code is available, and whether the dataset is easily accessible.\n\n"
+    + "Then recommend the single most doable paper and explain exactly how to approach it.\n\n"
+    + "IMPORTANT: Your entire response must be valid JSON wrapped in ```json ... ```. "
+    + "Use this schema:\n"
+    + "```json\n"
+    + "{\n"
+    + "  \"scores\": [\n"
+    + "    {\n"
+    + "      \"paperIndex\": 0,\n"
+    + "      \"score\": 0-10,\n"
+    + "      \"reason\": \"...\",\n"
+    + "      \"codeAvailable\": true/false,\n"
+    + "      \"datasetAccessible\": true/false,\n"
+    + "      \"computeNeeded\": \"Colab | Single GPU | Multi GPU | TPU\"\n"
+    + "    }\n"
+    + "  ],\n"
+    + "  \"winner\": {\n"
+    + "    \"paperIndex\": 0,\n"
+    + "    \"explanation\": \"...\",\n"
+    + "    \"approach\": \"...\",\n"
+    + "    \"tools\": \"...\",\n"
+    + "    \"steps\": \"...\"\n"
+    + "  }\n"
+    + "}\n"
+    + "```\n"
+    + "Respond in Bahasa Indonesia for all text fields.",
+  implementation_plan:
+    "You are an AI research reproduction specialist. Given a paper's details, "
+    + "generate a detailed, step-by-step implementation plan to reproduce or extend "
+    + "the paper using lightweight resources (Google Colab, single GPU, or simple Python scripts).\n\n"
+    + "Cover these sections:\n"
+    + "1. **Ringkasan** — What we're building and why it's feasible\n"
+    + "2. **Setup** — Required libraries (pip install commands), dataset download links\n"
+    + "3. **Persiapan Data** — How to load and preprocess the dataset\n"
+    + "4. **Implementasi Model** — Key code structure, architecture diagram in text\n"
+    + "5. **Training** — Training loop, hyperparameters, expected time\n"
+    + "6. **Evaluasi** — How to measure results, metrics to track\n"
+    + "7. **Hasil yang Diharapkan** — What numbers to expect based on the paper\n"
+    + "8. **Langkah Selanjutnya** — How to extend beyond the paper\n\n"
+    + "Include Colab-specific tips like mounting Google Drive, using GPU runtime, "
+    + "and saving checkpoints. Respond in Bahasa Indonesia.",
 };
 
 const DEFAULT_MODELS: Record<AdvisorProvider, string> = {
@@ -111,7 +153,7 @@ async function callOpenRouter(model: string, messages: ChatMessage[]): Promise<A
       model,
       messages,
       temperature: 0.7,
-      max_tokens: 4096,
+      max_tokens: 8192,
     }),
   });
 
@@ -152,7 +194,7 @@ async function callNim(model: string, messages: ChatMessage[]): Promise<AdvisorR
       model,
       messages,
       temperature: 0.7,
-      max_tokens: 4096,
+      max_tokens: 8192,
     }),
   });
 
@@ -176,15 +218,23 @@ function buildUserPrompt(request: AdvisorRequest): string {
     return buildFeasibilityPrompt(request.papers);
   }
 
+  const context = request.paperFullText
+    ? `\n- **Full Text Excerpt**: ${request.paperFullText.slice(0, 8000)}`
+    : "";
+
   return `## Paper Details
 - **Title**: ${request.paperTitle}
-- **Abstract**: ${request.paperAbstract}
+- **Abstract**: ${request.paperAbstract}${context}
 ${request.technique ? `- **Technique**: ${request.technique}` : ""}
 ${request.baseline ? `- **Baseline**: ${request.baseline}` : ""}
 
 ## Request
 ${request.analysisType === "experiment_suggestions"
     ? "Suggest experiment configurations, model comparisons, and ablation studies for this paper."
+    : request.analysisType === "gap_analysis"
+    ? "Identify research gaps, limitations, and unanswered questions in this paper."
+    : request.analysisType === "implementation_plan"
+    ? "Generate a detailed step-by-step implementation plan to reproduce this paper using lightweight resources (Colab, single GPU, simple code). Include specific library versions, dataset links, and code structure."
     : "Identify research gaps, limitations, and unanswered questions in this paper."}
 
 Respond in Bahasa Indonesia. Be specific and actionable.`;
@@ -196,6 +246,7 @@ function buildFeasibilityPrompt(papers: PaperInfo[]): string {
       (p, i) => `## Paper ${i + 1}
 - **Title**: ${p.title}
 - **Abstract**: ${p.abstract}
+${p.fullText ? `- **Full Text Excerpt**: ${p.fullText.slice(0, 4000)}` : ""}
 ${p.technique ? `- **Technique**: ${p.technique}` : ""}
 ${p.baseline ? `- **Baseline**: ${p.baseline}` : ""}`,
     )
@@ -216,5 +267,28 @@ Then recommend the ONE most doable paper and explain exactly:
 - What datasets are needed
 - How to get started step by step
 
-Respond in Bahasa Indonesia. Be specific and actionable.`;
+IMPORTANT: Your entire response must be valid JSON wrapped in \`\`\`json ... \`\`\`.
+Use this schema:
+\`\`\`json
+{
+  "scores": [
+    {
+      "paperIndex": 0,
+      "score": 0-10,
+      "reason": "...",
+      "codeAvailable": true/false,
+      "datasetAccessible": true/false,
+      "computeNeeded": "Colab | Single GPU | Multi GPU | TPU"
+    }
+  ],
+  "winner": {
+    "paperIndex": 0,
+    "explanation": "...",
+    "approach": "...",
+    "tools": "...",
+    "steps": "..."
+  }
+}
+\`\`\`
+Respond in Bahasa Indonesia for all text fields.`;
 }

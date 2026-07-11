@@ -3,7 +3,13 @@ import { getMissingEnv } from "@/lib/env";
 
 export const runtime = "nodejs";
 
-const VALID_TYPES = ["experiment_suggestions", "gap_analysis", "article_ideas", "feasibility"];
+const VALID_TYPES = [
+  "experiment_suggestions",
+  "gap_analysis",
+  "article_ideas",
+  "feasibility",
+  "implementation_plan",
+];
 
 export async function POST(request: Request) {
   const missing = getMissingEnv(["OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY"]);
