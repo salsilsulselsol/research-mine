@@ -128,7 +128,22 @@ function DeepResearchAnalyzer({ paper }: { paper: PaperInfo }) {
     const plan = await runStep(2, "implementation_plan", ideas);
     if (!plan) return;
 
-    await runStep(3, "implementation_plan", `Gap Analysis:\n${gaps}\n\nResearch Ideas:\n${ideas}\n\nImplementation Plan:\n${plan}\n\n---\nSekarang review implementation plan di atas. Apa yang kurang? Apa yang bisa diperbaiki? Berikan refined implementation plan yang lebih detail, lengkap, dan siap pakai di Colab.`);
+    const arxivSection = paper.arxivUrl
+      ? `\n🔗 **arXiv**: ${paper.arxivUrl}\n`
+      : "";
+
+    await runStep(3, "implementation_plan", `Gap Analysis:\n${gaps}\n\nResearch Ideas:\n${ideas}\n\nImplementation Plan:\n${plan}\n\n---\nSekarang hasilkan output FINAL dengan format berikut:
+
+## Berdasarkan Paper: ${paper.title}${arxivSection}
+
+### Ringkasan & Modifikasi yang Akan Dilakukan
+[Paper ini membahas tentang... Saya akan mengubah/mengembangkan: ...]
+
+### Detail Rencana Implementasi
+[Refined implementation plan yang lebih detail, lengkap, dan siap pakai di Colab]
+
+### Catatan
+Rencana ini dapat diubah tergantung pertimbangan lanjutan, hasil eksperimen awal, atau ketersediaan resource.`);
   }
 
   async function runStep(
@@ -145,6 +160,7 @@ function DeepResearchAnalyzer({ paper }: { paper: PaperInfo }) {
         paperTitle: paper.title,
         paperAbstract: paper.abstract,
         paperFullText: paper.fullText,
+        paperArxivUrl: paper.arxivUrl,
         analysisType: type,
       };
       if (context) body.context = context;
@@ -275,6 +291,7 @@ export function SinglePaperAnalyzer({
           paperTitle: paper.title,
           paperAbstract: paper.abstract,
           paperFullText: paper.fullText,
+          paperArxivUrl: paper.arxivUrl,
           technique: paper.technique ?? "",
           baseline: paper.baseline ?? "",
           analysisType: type,
@@ -446,6 +463,7 @@ export function MultiPaperAnalyzer({
           paperTitle: paper.title,
           paperAbstract: paper.abstract,
           paperFullText: paper.fullText,
+          paperArxivUrl: paper.arxivUrl,
           analysisType: "implementation_plan",
         }),
       });

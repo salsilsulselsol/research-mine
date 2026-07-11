@@ -355,6 +355,7 @@ export function AdaptArxivDashboard() {
               title: p.title,
               abstract: p.abstract,
               fullText: p.fullText,
+              arxivUrl: p.absUrl,
             }))}
             disabled={false}
           />
@@ -435,6 +436,7 @@ export function AdaptArxivDashboard() {
             paper={{
               title: paper.title,
               abstract: paper.abstract,
+              arxivUrl: paper.absUrl,
             }}
             disabled={false}
           />

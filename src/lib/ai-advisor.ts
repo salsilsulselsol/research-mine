@@ -13,6 +13,7 @@ export type PaperInfo = {
   fullText?: string;
   technique?: string;
   baseline?: string;
+  arxivUrl?: string;
 };
 
 export type AdvisorRequest = {
@@ -21,6 +22,7 @@ export type AdvisorRequest = {
   paperTitle?: string;
   paperAbstract?: string;
   paperFullText?: string;
+  paperArxivUrl?: string;
   papers?: PaperInfo[];
   technique?: string;
   baseline?: string;
@@ -214,7 +216,7 @@ function buildUserPrompt(request: AdvisorRequest): string {
     return buildFeasibilityPrompt(request.papers);
   }
 
-  const context = request.paperFullText
+  const fullText = request.paperFullText
     ? `\n- **Full Text Excerpt**: ${request.paperFullText.slice(0, 8000)}`
     : "";
 
@@ -222,9 +224,13 @@ function buildUserPrompt(request: AdvisorRequest): string {
     ? `\n\n## Context from Previous Analysis\n${request.context}`
     : "";
 
-  return `## Paper Details
+  const arxivLink = request.paperArxivUrl
+    ? `\n- **arXiv**: ${request.paperArxivUrl}`
+    : "";
+
+  const basePrompt = `## Paper Details
 - **Title**: ${request.paperTitle}
-- **Abstract**: ${request.paperAbstract}${context}${previousContext}
+- **Abstract**: ${request.paperAbstract}${arxivLink}${fullText}${previousContext}
 ${request.technique ? `- **Technique**: ${request.technique}` : ""}
 ${request.baseline ? `- **Baseline**: ${request.baseline}` : ""}
 
@@ -234,10 +240,21 @@ ${request.analysisType === "experiment_suggestions"
     : request.analysisType === "gap_analysis"
     ? "Identify research gaps, limitations, and unanswered questions in this paper."
     : request.analysisType === "implementation_plan"
-    ? "Generate a detailed step-by-step implementation plan to reproduce this paper using lightweight resources (Colab, single GPU, simple code). Include specific library versions, dataset links, and code structure."
+    ? "Generate a detailed step-by-step implementation plan to reproduce this paper using lightweight resources (Colab, single GPU, simple code). Include specific library versions, dataset links, and code structure.\n\n"
+      + "Format output sebagai berikut:\n"
+      + "## Berdasarkan Paper: [Judul Paper]\n"
+      + "🔗 [Link arXiv]\n\n"
+      + "### Ringkasan & Modifikasi yang Akan Dilakukan\n"
+      + "[Penjelasan tentang apa yang paper ini lakukan, dan modifikasi/ubah yang akan kamu lakukan: misalnya ganti dataset, ubah arsitektur, tambah fitur baru, dll.]\n\n"
+      + "### Detail Rencana Implementasi\n"
+      + "[Langkah-langkah implementasi detail]\n\n"
+      + "### Catatan\n"
+      + "Rencana ini dapat diubah tergantung pertimbangan lanjutan, hasil eksperimen awal, atau ketersediaan resource."
     : "Identify research gaps, limitations, and unanswered questions in this paper."}
 
 Respond in Bahasa Indonesia. Be specific and actionable.`;
+
+  return basePrompt;
 }
 
 function buildFeasibilityPrompt(papers: PaperInfo[]): string {
