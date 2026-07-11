@@ -63,16 +63,21 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
   feasibility:
     "You are an AI research feasibility analyst. Given a list of recent papers, "
     + "compare them and recommend which ONE paper is most feasible to reproduce "
-    + "or extend using lightweight computing resources (e.g. Google Colab, single GPU, "
-    + "or simple Python scripts). Consider:\n"
-    + "- Computational requirements (model size, dataset size)\n"
-    + "- Code/dataset availability\n"
-    + "- Complexity of the approach\n"
-    + "- How easy it is to prototype\n"
-    + "- Whether it can be done with free/cheap resources\n\n"
-    + "For each paper, provide a feasibility score (1-10), a DETAILED reason (3-4 kalimat), "
-    + "whether code is available, and whether the dataset is easily accessible.\n\n"
-    + "Then recommend the single most doable paper with detailed explanation.\n\n"
+    + "or extend using ONLY Google Colab (free tier — T4/L4/TPU free tier) "
+    + "with NO paid compute.\n\n"
+    + "IMPORTANT BATASAN KETAT:\n"
+    + "- Model harus bisa dijalankan di Colab free GPU (T4 16GB VRAM atau L4 24GB VRAM). "
+    + "Jika model >7B parameter, perlu quantization (4-bit/8-bit). "
+    + "Dataset harus muat di RAM Colab (biasanya <12GB).\n"
+    + "- Jika paper membutuhkan cluster, enterprise GPU, atau biaya besar → skor rendah.\n"
+    + "- Jika SEMUA paper tidak ada yang cocok untuk Colab, set winner: null, "
+    + "allNotDoable: true, isi message dengan penjelasan kenapa dan saran cari lebih banyak paper.\n\n"
+    + "Untuk setiap paper beri skor 1-10 dengan reason WAJIB spesifik secara teknis:\n"
+    + "- Model size (berapa parameter, perlu quantization atau tidak?)\n"
+    + "- Dataset size (berapa GB? muat di Colab?)\n"
+    + "- Code availability (apakah official repo ada? aktif?)\n"
+    + "- Training time (berapa jam di T4?)\n"
+    + "- Kompleksitas implementasi\n\n"
     + "CRITICAL: You MUST respond with ONLY valid JSON. No other text, no markdown, no explanation outside the JSON. "
     + "Wrap the JSON in ```json ... ```. Use this exact schema:\n"
     + "```json\n"
@@ -81,10 +86,10 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "    {\n"
     + "      \"paperIndex\": 0,\n"
     + "      \"score\": 0-10,\n"
-    + "      \"reason\": \"Penjelasan detail 3-4 kalimat tentang kenapa paper ini mendapat skor tersebut...\",\n"
+    + "      \"reason\": \"Penjelasan detail 3-4 kalimat spesifik: model size, dataset, code, training time di T4...\",\n"
     + "      \"codeAvailable\": true,\n"
     + "      \"datasetAccessible\": true,\n"
-    + "      \"computeNeeded\": \"Colab | Single GPU | Multi GPU | TPU\"\n"
+    + "      \"computeNeeded\": \"Colab (T4) | Colab (L4) | Perlu GPU lebih | Perlu cluster\"\n"
     + "    }\n"
     + "  ],\n"
     + "  \"winner\": {\n"
@@ -93,7 +98,9 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "    \"approach\": \"Penjelasan teknis pendekatan yang harus diambil...\",\n"
     + "    \"tools\": \"Daftar tools, framework, library yang dibutuhkan...\",\n"
     + "    \"steps\": \"Langkah-langkah detail dari awal sampai akhir...\"\n"
-    + "  }\n"
+    + "  } | null,\n"
+    + "  \"allNotDoable\": false,\n"
+    + "  \"message\": \"Jika tidak ada yang doable, jelaskan kenapa, lalu saran: cari lebih banyak paper >7\"\n"
     + "}\n"
     + "```\n"
     + "Respond in Bahasa Indonesia for all text fields.",
@@ -271,18 +278,28 @@ ${p.baseline ? `- **Baseline**: ${p.baseline}` : ""}`,
 
   return `${paperList}
 
-## Request
-Compare all the papers above. For each paper, give a feasibility score (1-10) considering:
-- How easy it is to reproduce with lightweight resources (Colab, single GPU, simple code)
-- Code/dataset availability
-- Computational requirements
-- Complexity of the approach
+## BATASAN KETAT
+Kamu hanya boleh menggunakan Google Colab free tier (T4 16GB VRAM / L4 24GB VRAM).
+TIDAK BOLEH pakai cluster, enterprise GPU, atau resource berbayar.
 
-Then recommend the ONE most doable paper and explain exactly:
-- What approach to take
-- What tools/frameworks to use
-- What datasets are needed
-- How to get started step by step
+Pertimbangan skor:
+- Model >7B parameter perlu quantization 4-bit/8-bit → turunkan skor
+- Dataset >10GB sulit muat di Colab → turunkan skor
+- Training >24 jam di T4 → turunkan skor
+- Kode official tersedia → naikkan skor
+- Dataset publik mudah diakses → naikkan skor
+
+Jika TIDAK ADA paper yang doable untuk Colab free:
+- Set "winner": null
+- Set "allNotDoable": true
+- Isi "message" dengan penjelasan kenapa dan saran cari lebih banyak paper (>7)
+
+## Request
+For each paper, give score 1-10 dengan reason WAJIB spesifik:
+- Model size, need quantization?
+- Dataset size, muat Colab?
+- Official code?
+- Training time estimate di T4?
 
 CRITICAL: You MUST respond with ONLY valid JSON. No other text, no markdown, no explanation outside the JSON.
 Wrap the JSON in \`\`\`json ... \`\`\`. Use this exact schema:
@@ -292,19 +309,15 @@ Wrap the JSON in \`\`\`json ... \`\`\`. Use this exact schema:
     {
       "paperIndex": 0,
       "score": 0-10,
-      "reason": "Penjelasan detail 3-4 kalimat tentang kenapa paper ini mendapat skor tersebut...",
+      "reason": "Spesifik: model X param, dataset Y GB, code tersedia/tidak, estimasi training Z jam di T4...",
       "codeAvailable": true,
       "datasetAccessible": true,
-      "computeNeeded": "Colab | Single GPU | Multi GPU | TPU"
+      "computeNeeded": "Colab (T4) | Colab (L4) | Perlu GPU lebih | Perlu cluster"
     }
   ],
-  "winner": {
-    "paperIndex": 0,
-    "explanation": "Penjelasan detail 4-5 kalimat kenapa paper ini paling doable...",
-    "approach": "Penjelasan teknis pendekatan yang harus diambil...",
-    "tools": "Daftar tools, framework, library yang dibutuhkan...",
-    "steps": "Langkah-langkah detail dari awal sampai akhir..."
-  }
+  "winner": null,
+  "allNotDoable": false,
+  "message": "Jika tidak ada yang doable, jelaskan kenapa dan saran cari >7 paper"
 }
 \`\`\`
 Respond in Bahasa Indonesia for all text fields.`;

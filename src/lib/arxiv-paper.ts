@@ -60,19 +60,21 @@ async function fetchArxivMetadata(arxivId: string): Promise<{
 
 function parseFeed(xml: string): ArxivPaper[] {
   const entries = xml.split("<entry").slice(1);
-  return entries.map((entry) => {
-    const id = extractXml(entry, "id") || "";
-    const arxivId = id.replace(/.*arxiv\.org\/abs\//, "").replace(/v\d+$/, "");
-    const title = extractXml(entry, "title") || "";
-    const abstract = extractXml(entry, "summary") || "";
-    const authors = extractAuthors(entry);
-    const published = extractXml(entry, "published");
-    const category = extractCategory(entry);
-    const pdfMatch = entry.match(/<link[^>]*title="pdf"[^>]*href="([^"]+)"/i);
-    const pdfUrl = pdfMatch?.[1] || `https://arxiv.org/pdf/${arxivId}`;
-    const absUrl = `https://arxiv.org/abs/${arxivId}`;
-    return { arxivId, title, authors, abstract, pdfUrl, absUrl, published, category };
-  });
+  return entries
+    .map((entry) => {
+      const id = extractXml(entry, "id") || "";
+      const arxivId = id.replace(/.*arxiv\.org\/abs\//, "").replace(/v\d+$/, "");
+      const title = extractXml(entry, "title") || "";
+      const abstract = extractXml(entry, "summary") || "";
+      const authors = extractAuthors(entry);
+      const published = extractXml(entry, "published");
+      const category = extractCategory(entry);
+      const pdfMatch = entry.match(/<link[^>]*title="pdf"[^>]*href="([^"]+)"/i);
+      const pdfUrl = pdfMatch?.[1] || `https://arxiv.org/pdf/${arxivId}`;
+      const absUrl = `https://arxiv.org/abs/${arxivId}`;
+      return { arxivId, title, authors, abstract, pdfUrl, absUrl, published, category };
+    })
+    .filter((p) => p.title && p.arxivId);
 }
 
 async function extractPdfText(pdfUrl: string): Promise<string | undefined> {

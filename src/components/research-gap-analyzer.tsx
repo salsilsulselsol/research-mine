@@ -49,7 +49,9 @@ type WinnerInfo = {
 
 type FeasibilityResult = {
   scores: PaperScore[];
-  winner: WinnerInfo;
+  winner: WinnerInfo | null;
+  allNotDoable?: boolean;
+  message?: string;
 };
 
 type DeepStepState = {
@@ -72,25 +74,27 @@ function parseFeasibilityJson(raw: string): FeasibilityResult | null {
   if (firstBrace !== -1 && lastBrace > firstBrace)
     json = json.slice(firstBrace, lastBrace + 1);
 
-  try {
-    const parsed = JSON.parse(json);
-    if (parsed.scores && Array.isArray(parsed.scores) && parsed.winner)
-      return parsed;
-  } catch {
+  const tryParse = (s: string): FeasibilityResult | null => {
     try {
-      const cleaned = json
+      const parsed = JSON.parse(s);
+      if (parsed.scores && Array.isArray(parsed.scores)) return parsed;
+    } catch {
+      /* ignore */
+    }
+    return null;
+  };
+
+  return (
+    tryParse(json) ??
+    tryParse(
+      json
         .replace(/[\u201C\u201D]/g, '"')
         .replace(/[\u2018\u2019]/g, "'")
         .replace(/,\s*}/g, "}")
-        .replace(/,\s*]/g, "]");
-      const parsed = JSON.parse(cleaned);
-      if (parsed.scores && Array.isArray(parsed.scores) && parsed.winner)
-        return parsed;
-    } catch {
-      return null;
-    }
-  }
-  return null;
+        .replace(/,\s*]/g, "]"),
+    ) ??
+    null
+  );
 }
 
 function scoreColor(s: number) {
@@ -486,7 +490,7 @@ export function MultiPaperAnalyzer({
     ? [...feasibility.scores].sort((a, b) => b.score - a.score)
     : [];
   const winnerPaper =
-    feasibility && papers[feasibility.winner.paperIndex]
+    feasibility && feasibility.winner && papers[feasibility.winner.paperIndex]
       ? papers[feasibility.winner.paperIndex]
       : null;
 
@@ -543,13 +547,15 @@ export function MultiPaperAnalyzer({
               Peringkat Feasibility
             </CardTitle>
             <CardDescription>
-              Skor 1-10: semakin tinggi, semakin mudah direproduksi
+              Skor 1-10: semakin tinggi, semakin mudah direproduksi di Colab free (T4/L4)
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
             {sortedScores.map((s, i) => {
               const paper = papers[s.paperIndex];
-              const isWinner = s.paperIndex === feasibility.winner.paperIndex;
+              const isWinner =
+                feasibility.winner &&
+                s.paperIndex === feasibility.winner.paperIndex;
               return (
                 <div
                   key={s.paperIndex}
@@ -656,8 +662,26 @@ export function MultiPaperAnalyzer({
         </Card>
       )}
 
+      {/* Tidak ada yang doable */}
+      {feasibility?.allNotDoable && (
+        <Alert className="border-amber-500/30 bg-amber-500/5">
+          <AlertTitle className="text-amber-600">
+            Tidak Ada Paper yang Doable
+          </AlertTitle>
+          <AlertDescription className="text-amber-700">
+            {feasibility.message || "Semua paper terlalu kompleks untuk Colab free tier."}
+            <div className="mt-2 text-xs text-amber-600">
+              Coba ambil lebih banyak paper (atur jumlah &gt;7) dan ulangi analisis.
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Winner detail card */}
-      {feasibility && winnerPaper && (
+      {feasibility && !feasibility.allNotDoable && winnerPaper && (
+        (() => {
+          const w = feasibility.winner!;
+          return (
         <Card className="border-emerald-500/40">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm font-medium">
@@ -670,16 +694,16 @@ export function MultiPaperAnalyzer({
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="rounded-md border bg-muted/30 p-3 text-sm leading-relaxed">
-              <MarkdownRenderer content={feasibility.winner.explanation} label="Kenapa paper ini?" />
+              <MarkdownRenderer content={w.explanation} label="Kenapa paper ini?" />
             </div>
             <div className="rounded-md border bg-muted/30 p-3 text-sm leading-relaxed">
-              <MarkdownRenderer content={feasibility.winner.approach} label="Pendekatan" />
+              <MarkdownRenderer content={w.approach} label="Pendekatan" />
             </div>
             <div className="rounded-md border bg-muted/30 p-3 text-sm leading-relaxed">
-              <MarkdownRenderer content={feasibility.winner.tools} label="Tools & Framework" />
+              <MarkdownRenderer content={w.tools} label="Tools & Framework" />
             </div>
             <div className="rounded-md border bg-muted/30 p-3 text-sm leading-relaxed">
-              <MarkdownRenderer content={feasibility.winner.steps} label="Langkah-langkah" />
+              <MarkdownRenderer content={w.steps} label="Langkah-langkah" />
             </div>
 
             {/* Deep Research Analysis — ReAct chain untuk pemenang */}
@@ -694,7 +718,7 @@ export function MultiPaperAnalyzer({
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => generateImplPlan(feasibility.winner.paperIndex)}
+                  onClick={() => generateImplPlan(w.paperIndex)}
                   disabled={implPlanLoading}
                 >
                   {implPlanLoading ? (
@@ -721,6 +745,8 @@ export function MultiPaperAnalyzer({
             </div>
           </CardContent>
         </Card>
+          );
+        })()
       )}
 
       {/* Fallback raw text */}

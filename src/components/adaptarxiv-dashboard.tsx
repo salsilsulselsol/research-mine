@@ -214,8 +214,8 @@ export function AdaptArxivDashboard() {
             Cari Paper Terbaru
           </CardTitle>
           <CardDescription>
-            Ambil 4-7 paper terbaru dari kategori arXiv, lalu analisis mana yang
-            paling doable untuk dibuat.
+            Ambil paper terbaru dari kategori arXiv. Mulai dari 7 paper, jika
+            tidak ada yang doable naikkan jumlahnya sampai ketemu.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -236,8 +236,8 @@ export function AdaptArxivDashboard() {
             <div className="w-24">
               <Input
                 type="number"
-                min={4}
-                max={10}
+                min={1}
+                max={20}
                 value={paperCount}
                 onChange={(e) => setPaperCount(Number(e.target.value))}
               />
