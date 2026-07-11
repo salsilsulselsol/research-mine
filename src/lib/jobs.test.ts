@@ -44,7 +44,6 @@ describe("agentic job helpers", () => {
 
   test("creates deterministic initial stages for a new job", () => {
     expect(buildInitialJobStages()).toEqual([
-      { stageKey: "pdf_extract", status: "pending", attempt: 0 },
       { stageKey: "paper_extract", status: "pending", attempt: 0 },
       { stageKey: "adaption_run", status: "pending", attempt: 0 },
       { stageKey: "baseline_run", status: "pending", attempt: 0 },
@@ -63,16 +62,7 @@ describe("agentic job helpers", () => {
       "baseline_run",
       "finalize",
     ]);
-    expect(getRetryStageReset("pdf_extract")).toEqual([
-      "pdf_extract",
-      "paper_extract",
-      "adaption_run",
-      "baseline_run",
-      "adapted_run",
-      "finalize",
-    ]);
     expect(getRetryStageReset("paper_extract")).toEqual([
-      "pdf_extract",
       "paper_extract",
       "adaption_run",
       "baseline_run",

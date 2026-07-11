@@ -1,5 +1,4 @@
 export const STAGE_KEYS = [
-  "pdf_extract",
   "paper_extract",
   "adaption_run",
   "baseline_run",
@@ -104,8 +103,6 @@ export function buildInitialJobStages(): InitialJobStage[] {
 
 export function getRetryStageReset(stageKey: StageKey): StageKey[] {
   switch (stageKey) {
-    case "pdf_extract":
-      return [...STAGE_KEYS];
     case "paper_extract":
       return [...STAGE_KEYS];
     case "adaption_run":

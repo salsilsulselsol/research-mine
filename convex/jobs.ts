@@ -10,7 +10,6 @@ import {
 import type { Id } from "./_generated/dataModel";
 
 const STAGE_KEYS = [
-  "pdf_extract",
   "paper_extract",
   "adaption_run",
   "baseline_run",
@@ -19,7 +18,6 @@ const STAGE_KEYS = [
 ] as const;
 
 const stageKey = v.union(
-  v.literal("pdf_extract"),
   v.literal("paper_extract"),
   v.literal("adaption_run"),
   v.literal("baseline_run"),
@@ -129,7 +127,7 @@ export const createJob = mutation({
       absUrl: normalized.absUrl,
       pdfUrl: normalized.pdfUrl,
       status: "queued",
-      currentStage: "pdf_extract",
+      currentStage: "paper_extract",
       supportKey: support.supportKey,
       supported: support.supported,
       createdAt: now,
@@ -156,7 +154,7 @@ export const createJob = mutation({
     if (args.autoStart ?? true) {
       await ctx.scheduler.runAfter(
         0,
-        makeFunctionReference<"action">("pdfActions:extractPdf"),
+        makeFunctionReference<"action">("jobActions:extractPaper"),
         { jobId }
       );
     }
@@ -488,7 +486,6 @@ export const maybeFinalize = internalMutation({
 
 async function scheduleStage(ctx: MutationCtx, jobId: Id<"jobs">, stage: StageKey) {
   const action = {
-    pdf_extract: "pdfActions:extractPdf",
     paper_extract: "jobActions:extractPaper",
     adaption_run: "jobActions:runAdaption",
     baseline_run: "jobActions:runBaseline",
@@ -617,8 +614,6 @@ function paperSupportForArxivId(arxivId: string) {
 
 function getRetryStageReset(stage: StageKey): StageKey[] {
   switch (stage) {
-    case "pdf_extract":
-      return [...STAGE_KEYS];
     case "paper_extract":
       return [...STAGE_KEYS];
     case "adaption_run":

@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 export const stageKeySchema = z.enum([
-  "pdf_extract",
   "paper_extract",
   "adaption_run",
   "baseline_run",

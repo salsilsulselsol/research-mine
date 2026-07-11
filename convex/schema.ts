@@ -15,7 +15,6 @@ const provenance = v.union(
 );
 
 const stageKey = v.union(
-  v.literal("pdf_extract"),
   v.literal("paper_extract"),
   v.literal("adaption_run"),
   v.literal("baseline_run"),

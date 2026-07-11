@@ -1227,7 +1227,6 @@ function runLabel(source: RunResult["trainingSource"]): string {
 
 function stageLabel(stage: StageKey): string {
   const labels: Record<StageKey, string> = {
-    pdf_extract: "PDF extraction",
     paper_extract: "Paper extraction",
     adaption_run: "Adapt data",
     baseline_run: "Raw baseline",
