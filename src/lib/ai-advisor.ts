@@ -112,8 +112,8 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
 };
 
 const DEFAULT_MODELS: Record<AdvisorProvider, string> = {
-  openrouter: "meta-llama/llama-3-8b-instruct",
-  nim: "meta/llama-3-8b-instruct",
+  openrouter: "meta-llama/llama-3.1-8b-instruct:free",
+  nim: "meta/llama-3.1-8b-instruct",
 };
 
 export async function askAdvisor(request: AdvisorRequest): Promise<AdvisorResponse> {
