@@ -23,6 +23,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import type { PaperInfo } from "@/lib/ai-advisor";
+import { MarkdownRenderer } from "@/components/markdown-renderer";
 
 /* ------------------------------------------------------------------ */
 /*  Types for structured feasibility output                           */
@@ -219,8 +220,8 @@ export function SinglePaperAnalyzer({
         ) : null}
 
         {result ? (
-          <div className="rounded-md border bg-muted/30 p-4 text-sm leading-relaxed whitespace-pre-wrap">
-            {result.content}
+          <div className="rounded-md border bg-muted/30 p-4">
+            <MarkdownRenderer content={result.content} />
           </div>
         ) : loading ? (
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -677,8 +678,8 @@ export function MultiPaperAnalyzer({
               ) : null}
 
               {winnerAnalysis ? (
-                <div className="mt-3 rounded-md border bg-muted/30 p-4 text-sm leading-relaxed whitespace-pre-wrap">
-                  {winnerAnalysis.content}
+                <div className="mt-3 rounded-md border bg-muted/30 p-4">
+                  <MarkdownRenderer content={winnerAnalysis.content} />
                 </div>
               ) : null}
             </div>
@@ -701,8 +702,8 @@ export function MultiPaperAnalyzer({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="rounded-md border bg-muted/30 p-4 text-sm leading-relaxed whitespace-pre-wrap">
-              {implPlanResult}
+            <div className="rounded-md border bg-muted/30 p-4">
+              <MarkdownRenderer content={implPlanResult} />
             </div>
           </CardContent>
         </Card>
@@ -725,8 +726,8 @@ export function MultiPaperAnalyzer({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="rounded-md border bg-muted/30 p-4 text-sm leading-relaxed whitespace-pre-wrap">
-              {result}
+            <div className="rounded-md border bg-muted/30 p-4">
+              <MarkdownRenderer content={result} />
             </div>
           </CardContent>
         </Card>
