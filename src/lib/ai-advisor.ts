@@ -24,6 +24,7 @@ export type AdvisorRequest = {
   papers?: PaperInfo[];
   technique?: string;
   baseline?: string;
+  context?: string;
   analysisType: AnalysisType;
 };
 
@@ -217,9 +218,13 @@ function buildUserPrompt(request: AdvisorRequest): string {
     ? `\n- **Full Text Excerpt**: ${request.paperFullText.slice(0, 8000)}`
     : "";
 
+  const previousContext = request.context
+    ? `\n\n## Context from Previous Analysis\n${request.context}`
+    : "";
+
   return `## Paper Details
 - **Title**: ${request.paperTitle}
-- **Abstract**: ${request.paperAbstract}${context}
+- **Abstract**: ${request.paperAbstract}${context}${previousContext}
 ${request.technique ? `- **Technique**: ${request.technique}` : ""}
 ${request.baseline ? `- **Baseline**: ${request.baseline}` : ""}
 

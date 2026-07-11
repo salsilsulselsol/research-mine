@@ -7,6 +7,7 @@ import {
   Cpu,
   FileCode2,
   GitFork,
+  Layers,
   Lightbulb,
   Loader2,
   Sparkles,
@@ -26,7 +27,7 @@ import type { PaperInfo } from "@/lib/ai-advisor";
 import { MarkdownRenderer } from "@/components/markdown-renderer";
 
 /* ------------------------------------------------------------------ */
-/*  Types for structured feasibility output                           */
+/*  Types                                                              */
 /* ------------------------------------------------------------------ */
 
 type PaperScore = {
@@ -51,34 +52,31 @@ type FeasibilityResult = {
   winner: WinnerInfo;
 };
 
+type DeepStepState = {
+  label: string;
+  status: "pending" | "running" | "done" | "error";
+  result?: string;
+};
+
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
 
 function parseFeasibilityJson(raw: string): FeasibilityResult | null {
   let json = raw;
-
-  // Coba extract dari ```json ... ``` atau ``` ... ```
   const codeMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
-  if (codeMatch) {
-    json = codeMatch[1];
-  }
+  if (codeMatch) json = codeMatch[1];
 
-  // Cari { pertama dan } terakhir
   const firstBrace = json.indexOf("{");
   const lastBrace = json.lastIndexOf("}");
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
+  if (firstBrace !== -1 && lastBrace > firstBrace)
     json = json.slice(firstBrace, lastBrace + 1);
-  }
 
-  // Coba parse langsung
   try {
     const parsed = JSON.parse(json);
-    if (parsed.scores && Array.isArray(parsed.scores) && parsed.winner) {
+    if (parsed.scores && Array.isArray(parsed.scores) && parsed.winner)
       return parsed;
-    }
   } catch {
-    // cleanup: hapus smart quotes, trailing commas
     try {
       const cleaned = json
         .replace(/[\u201C\u201D]/g, '"')
@@ -86,9 +84,8 @@ function parseFeasibilityJson(raw: string): FeasibilityResult | null {
         .replace(/,\s*}/g, "}")
         .replace(/,\s*]/g, "]");
       const parsed = JSON.parse(cleaned);
-      if (parsed.scores && Array.isArray(parsed.scores) && parsed.winner) {
+      if (parsed.scores && Array.isArray(parsed.scores) && parsed.winner)
         return parsed;
-      }
     } catch {
       return null;
     }
@@ -96,10 +93,153 @@ function parseFeasibilityJson(raw: string): FeasibilityResult | null {
   return null;
 }
 
-function scoreColor(score: number): string {
-  if (score >= 8) return "text-emerald-500";
-  if (score >= 6) return "text-amber-500";
-  return "text-red-500";
+function scoreColor(s: number) {
+  return s >= 8 ? "text-emerald-500" : s >= 6 ? "text-amber-500" : "text-red-500";
+}
+
+/* ------------------------------------------------------------------ */
+/*  DeepResearchAnalyzer — ReAct chain                                 */
+/* ------------------------------------------------------------------ */
+
+function DeepResearchAnalyzer({ paper }: { paper: PaperInfo }) {
+  const [expanded, setExpanded] = useState(false);
+  const [steps, setSteps] = useState<DeepStepState[]>([
+    { label: "Gap Analysis", status: "pending" },
+    { label: "Research Ideas", status: "pending" },
+    { label: "Implementation Plan", status: "pending" },
+    { label: "Self-Critique & Refinement", status: "pending" },
+  ]);
+  const [fullOutput, setFullOutput] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function runDeepAnalysis() {
+    setRunning(true);
+    setError(null);
+    setExpanded(true);
+    setFullOutput(null);
+
+    const gaps = await runStep(0, "gap_analysis");
+    if (!gaps) return;
+
+    const ideas = await runStep(1, "article_ideas", gaps);
+    if (!ideas) return;
+
+    const plan = await runStep(2, "implementation_plan", ideas);
+    if (!plan) return;
+
+    await runStep(3, "implementation_plan", `Gap Analysis:\n${gaps}\n\nResearch Ideas:\n${ideas}\n\nImplementation Plan:\n${plan}\n\n---\nSekarang review implementation plan di atas. Apa yang kurang? Apa yang bisa diperbaiki? Berikan refined implementation plan yang lebih detail, lengkap, dan siap pakai di Colab.`);
+  }
+
+  async function runStep(
+    idx: number,
+    type: string,
+    context?: string,
+  ): Promise<string | null> {
+    setSteps((prev) =>
+      prev.map((s, i) => (i === idx ? { ...s, status: "running" } : s)),
+    );
+
+    try {
+      const body: Record<string, unknown> = {
+        paperTitle: paper.title,
+        paperAbstract: paper.abstract,
+        paperFullText: paper.fullText,
+        analysisType: type,
+      };
+      if (context) body.context = context;
+
+      const res = await fetch("/api/advisor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json()) as { ok?: boolean; content?: string; error?: string };
+      if (!data.ok || !data.content) throw new Error(data.error ?? `${type} failed`);
+
+      setSteps((prev) =>
+        prev.map((s, i) =>
+          i === idx ? { ...s, status: "done", result: data.content } : s,
+        ),
+      );
+      return data.content;
+    } catch (caught) {
+      const msg = caught instanceof Error ? caught.message : String(caught);
+      setSteps((prev) =>
+        prev.map((s, i) => (i === idx ? { ...s, status: "error" } : s)),
+      );
+      setError(msg);
+      setRunning(false);
+      return null;
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <Button
+        size="sm"
+        variant="default"
+        className="w-full"
+        onClick={runDeepAnalysis}
+        disabled={running}
+      >
+        {running ? (
+          <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+        ) : (
+          <Layers className="mr-1 h-3 w-3" />
+        )}
+        {running ? "Running Deep Analysis..." : "Deep Research Analysis"}
+      </Button>
+
+      {error && (
+        <Alert variant="destructive">
+          <AlertTitle>Error</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      {(running || steps.some((s) => s.status !== "pending")) && (
+        <div className="space-y-2">
+          {steps.map((step, i) => (
+            <div key={i}>
+              <div className="flex items-center gap-2 text-xs">
+                {step.status === "done" ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                ) : step.status === "running" ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-blue-500" />
+                ) : step.status === "error" ? (
+                  <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full bg-red-500 text-[8px] text-white font-bold">
+                    !
+                  </span>
+                ) : (
+                  <span className="h-3.5 w-3.5 shrink-0 rounded-full border border-muted-foreground/30" />
+                )}
+                <span
+                  className={
+                    step.status === "done"
+                      ? "text-emerald-600 font-medium"
+                      : step.status === "running"
+                        ? "text-blue-600 font-medium"
+                        : step.status === "error"
+                          ? "text-red-600"
+                          : "text-muted-foreground"
+                  }
+                >
+                  {step.label}
+                </span>
+              </div>
+
+              {step.result && (
+                <div className="mt-1 rounded-md border bg-muted/30 p-3 text-xs">
+                  <MarkdownRenderer content={step.result} />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -119,12 +259,14 @@ export function SinglePaperAnalyzer({
   } | null>(null);
   const [loading, setLoading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showDeep, setShowDeep] = useState(false);
 
   async function analyze(type: string) {
     if (!paper) return;
     setLoading(type);
     setError(null);
     setResult(null);
+    setShowDeep(false);
     try {
       const response = await fetch("/api/advisor", {
         method: "POST",
@@ -199,16 +341,15 @@ export function SinglePaperAnalyzer({
           </Button>
           <Button
             size="sm"
-            variant="default"
-            onClick={() => analyze("implementation_plan")}
-            disabled={disabled || !paper || loading !== null}
+            variant="outline"
+            onClick={() => {
+              setShowDeep(true);
+              setResult(null);
+            }}
+            disabled={disabled || !paper}
           >
-            {loading === "implementation_plan" ? (
-              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-            ) : (
-              <FileCode2 className="mr-1 h-3 w-3" />
-            )}
-            {loading === "implementation_plan" ? "Generating..." : "Buat Implementation Plan"}
+            <Layers className="mr-1 h-3 w-3" />
+            Deep Research
           </Button>
         </div>
 
@@ -228,6 +369,8 @@ export function SinglePaperAnalyzer({
             <Loader2 className="h-3 w-3 animate-spin" />
             Analyzing...
           </div>
+        ) : showDeep && paper ? (
+          <DeepResearchAnalyzer paper={paper} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {paper
@@ -252,25 +395,9 @@ export function MultiPaperAnalyzer({
   disabled: boolean;
 }) {
   const [result, setResult] = useState<string | null>(null);
-  const [feasibility, setFeasibility] = useState<FeasibilityResult | null>(
-    null
-  );
+  const [feasibility, setFeasibility] = useState<FeasibilityResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Winner analysis state
-  const [winnerAnalysis, setWinnerAnalysis] = useState<{
-    content: string;
-    type: string;
-  } | null>(null);
-  const [winnerAnalysisLoading, setWinnerAnalysisLoading] = useState<
-    string | null
-  >(null);
-  const [winnerAnalysisError, setWinnerAnalysisError] =
-    useState<string | null>(null);
-
-  // Implementation plan state
-  const [implPlanPaper, setImplPlanPaper] = useState<string | null>(null);
   const [implPlanResult, setImplPlanResult] = useState<string | null>(null);
   const [implPlanLoading, setImplPlanLoading] = useState(false);
   const [implPlanError, setImplPlanError] = useState<string | null>(null);
@@ -281,30 +408,23 @@ export function MultiPaperAnalyzer({
     setError(null);
     setResult(null);
     setFeasibility(null);
-    setWinnerAnalysis(null);
-    setWinnerAnalysisError(null);
     setImplPlanResult(null);
     setImplPlanError(null);
     try {
       const response = await fetch("/api/advisor", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          papers,
-          analysisType: "feasibility",
-        }),
+        body: JSON.stringify({ papers, analysisType: "feasibility" }),
       });
       const data = (await response.json()) as {
         ok?: boolean;
         content?: string;
         error?: string;
       };
-      if (!data.ok || !data.content) {
+      if (!data.ok || !data.content)
         throw new Error(data.error ?? "Advisor API error");
-      }
       setResult(data.content);
-      const parsed = parseFeasibilityJson(data.content);
-      setFeasibility(parsed);
+      setFeasibility(parseFeasibilityJson(data.content));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
@@ -312,45 +432,9 @@ export function MultiPaperAnalyzer({
     }
   }
 
-  async function analyzeWinner(type: string) {
-    if (!feasibility || !papers[feasibility.winner.paperIndex]) return;
-    const paper = papers[feasibility.winner.paperIndex];
-    setWinnerAnalysisLoading(type);
-    setWinnerAnalysisError(null);
-    setWinnerAnalysis(null);
-    try {
-      const response = await fetch("/api/advisor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          paperTitle: paper.title,
-          paperAbstract: paper.abstract,
-          paperFullText: paper.fullText,
-          analysisType: type,
-        }),
-      });
-      const data = (await response.json()) as {
-        ok?: boolean;
-        content?: string;
-        error?: string;
-      };
-      if (!data.ok || !data.content) {
-        throw new Error(data.error ?? "Advisor API error");
-      }
-      setWinnerAnalysis({ content: data.content, type });
-    } catch (caught) {
-      setWinnerAnalysisError(
-        caught instanceof Error ? caught.message : String(caught)
-      );
-    } finally {
-      setWinnerAnalysisLoading(null);
-    }
-  }
-
   async function generateImplPlan(paperIndex: number) {
     const paper = papers[paperIndex];
     if (!paper) return;
-    setImplPlanPaper(paper.title);
     setImplPlanResult(null);
     setImplPlanError(null);
     setImplPlanLoading(true);
@@ -370,14 +454,11 @@ export function MultiPaperAnalyzer({
         content?: string;
         error?: string;
       };
-      if (!data.ok || !data.content) {
+      if (!data.ok || !data.content)
         throw new Error(data.error ?? "Advisor API error");
-      }
       setImplPlanResult(data.content);
     } catch (caught) {
-      setImplPlanError(
-        caught instanceof Error ? caught.message : String(caught)
-      );
+      setImplPlanError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setImplPlanLoading(false);
     }
@@ -460,31 +541,25 @@ export function MultiPaperAnalyzer({
                       : "border-border"
                   }`}
                 >
-                  {/* Rank */}
                   <div className="flex shrink-0 flex-col items-center gap-0.5">
                     <span
                       className={`flex size-7 items-center justify-center rounded-full text-xs font-bold ${
                         i === 0
                           ? "bg-amber-500 text-black"
                           : i === 1
-                          ? "bg-zinc-400 text-black"
-                          : i === 2
-                          ? "bg-amber-700 text-white"
-                          : "bg-muted text-muted-foreground"
+                            ? "bg-zinc-400 text-black"
+                            : i === 2
+                              ? "bg-amber-700 text-white"
+                              : "bg-muted text-muted-foreground"
                       }`}
                     >
-                      {i === 0 ? (
-                        <Trophy className="h-3.5 w-3.5" />
-                      ) : (
-                        i + 1
-                      )}
+                      {i === 0 ? <Trophy className="h-3.5 w-3.5" /> : i + 1}
                     </span>
                     {isWinner && (
                       <CheckCircle2 className="h-3 w-3 text-emerald-500" />
                     )}
                   </div>
 
-                  {/* Content */}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-medium leading-tight">
@@ -500,7 +575,7 @@ export function MultiPaperAnalyzer({
                       </p>
                       <span
                         className={`shrink-0 text-lg font-bold tabular-nums ${scoreColor(
-                          s.score
+                          s.score,
                         )}`}
                       >
                         {s.score}
@@ -577,79 +652,31 @@ export function MultiPaperAnalyzer({
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="rounded-md border bg-muted/30 p-3 text-sm leading-relaxed">
-              <p className="font-medium mb-1">Kenapa paper ini?</p>
-              <p className="text-muted-foreground">
-                {feasibility.winner.explanation}
-              </p>
+              <MarkdownRenderer content={feasibility.winner.explanation} label="Kenapa paper ini?" />
             </div>
-
             <div className="rounded-md border bg-muted/30 p-3 text-sm leading-relaxed">
-              <p className="font-medium mb-1">Pendekatan</p>
-              <p className="text-muted-foreground">
-                {feasibility.winner.approach}
-              </p>
+              <MarkdownRenderer content={feasibility.winner.approach} label="Pendekatan" />
             </div>
-
             <div className="rounded-md border bg-muted/30 p-3 text-sm leading-relaxed">
-              <p className="font-medium mb-1">Tools & Framework</p>
-              <p className="text-muted-foreground">
-                {feasibility.winner.tools}
-              </p>
+              <MarkdownRenderer content={feasibility.winner.tools} label="Tools & Framework" />
             </div>
-
             <div className="rounded-md border bg-muted/30 p-3 text-sm leading-relaxed">
-              <p className="font-medium mb-1">Langkah-langkah</p>
-              <p className="text-muted-foreground whitespace-pre-wrap">
-                {feasibility.winner.steps}
-              </p>
+              <MarkdownRenderer content={feasibility.winner.steps} label="Langkah-langkah" />
             </div>
 
-            {/* Rekomendasi Penelitian — analisis lanjutan untuk paper pemenang */}
+            {/* Deep Research Analysis — ReAct chain untuk pemenang */}
             <div className="border-t pt-3">
               <p className="flex items-center gap-1.5 text-sm font-medium mb-3">
                 <Lightbulb className="h-4 w-4 text-amber-500" />
                 Rekomendasi Penelitian Lanjutan
               </p>
-              <div className="flex flex-wrap gap-2">
+              <DeepResearchAnalyzer paper={winnerPaper} />
+
+              <div className="mt-3 flex flex-wrap gap-2">
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => analyzeWinner("gap_analysis")}
-                  disabled={winnerAnalysisLoading !== null}
-                >
-                  {winnerAnalysisLoading === "gap_analysis" ? (
-                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                  ) : null}
-                  Gap Analysis
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => analyzeWinner("article_ideas")}
-                  disabled={winnerAnalysisLoading !== null}
-                >
-                  {winnerAnalysisLoading === "article_ideas" ? (
-                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                  ) : null}
-                  Ide Paper Baru
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => analyzeWinner("experiment_suggestions")}
-                  disabled={winnerAnalysisLoading !== null}
-                >
-                  {winnerAnalysisLoading === "experiment_suggestions" ? (
-                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-                  ) : null}
-                  Saran Eksperimen
-                </Button>
-                <Button
-                  size="sm"
-                  variant="default"
-                  onClick={() =>
-                    generateImplPlan(feasibility.winner.paperIndex)
-                  }
+                  onClick={() => generateImplPlan(feasibility.winner.paperIndex)}
                   disabled={implPlanLoading}
                 >
                   {implPlanLoading ? (
@@ -657,66 +684,28 @@ export function MultiPaperAnalyzer({
                   ) : (
                     <FileCode2 className="mr-1 h-3 w-3" />
                   )}
-                  {implPlanLoading
-                    ? "Generating..."
-                    : "Implementation Plan"}
+                  {implPlanLoading ? "Generating..." : "Simple Implementation Plan"}
                 </Button>
               </div>
 
-              {winnerAnalysisError && (
+              {implPlanError && (
                 <Alert variant="destructive" className="mt-3">
                   <AlertTitle>Error</AlertTitle>
-                  <AlertDescription>{winnerAnalysisError}</AlertDescription>
+                  <AlertDescription>{implPlanError}</AlertDescription>
                 </Alert>
               )}
 
-              {winnerAnalysisLoading ? (
-                <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Menganalisis...
-                </div>
-              ) : null}
-
-              {winnerAnalysis ? (
+              {implPlanResult && (
                 <div className="mt-3 rounded-md border bg-muted/30 p-4">
-                  <MarkdownRenderer content={winnerAnalysis.content} />
+                  <MarkdownRenderer content={implPlanResult} />
                 </div>
-              ) : null}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Implementation Plan Result */}
-      {implPlanResult && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-sm font-medium">
-              <FileCode2 className="h-4 w-4 text-blue-500" />
-              Implementation Plan
-              {implPlanPaper && (
-                <span className="text-xs font-normal text-muted-foreground truncate max-w-[300px]">
-                  — {implPlanPaper}
-                </span>
               )}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="rounded-md border bg-muted/30 p-4">
-              <MarkdownRenderer content={implPlanResult} />
             </div>
           </CardContent>
         </Card>
       )}
 
-      {implPlanError && (
-        <Alert variant="destructive">
-          <AlertTitle>Error</AlertTitle>
-          <AlertDescription>{implPlanError}</AlertDescription>
-        </Alert>
-      )}
-
-      {/* Fallback raw text if JSON parsing failed */}
+      {/* Fallback raw text */}
       {result && !feasibility && !loading && (
         <Card>
           <CardHeader>
