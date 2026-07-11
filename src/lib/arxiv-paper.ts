@@ -44,13 +44,13 @@ async function fetchArxivMetadata(arxivId: string): Promise<{
 
 async function extractPdfText(pdfUrl: string): Promise<string | undefined> {
   try {
-    const { default: pdfParse } = await import("pdf-parse");
+    const { PDFParse } = await import("pdf-parse");
     const response = await fetch(pdfUrl);
     if (!response.ok) return undefined;
-
-    const buffer = Buffer.from(await response.arrayBuffer());
-    const data = await pdfParse(buffer);
-    return data.text;
+    const buffer = new Uint8Array(await response.arrayBuffer());
+    const pdf = new PDFParse({ data: buffer });
+    const result = await pdf.getText();
+    return result.text;
   } catch {
     return undefined;
   }
