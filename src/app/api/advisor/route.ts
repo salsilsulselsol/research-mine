@@ -3,6 +3,8 @@ import { getMissingEnv } from "@/lib/env";
 
 export const runtime = "nodejs";
 
+const VALID_TYPES = ["experiment_suggestions", "gap_analysis", "article_ideas", "feasibility"];
+
 export async function POST(request: Request) {
   const missing = getMissingEnv(["OPENROUTER_API_KEY", "NVIDIA_NIM_API_KEY"]);
   if (missing.length === 2) {
@@ -19,18 +21,27 @@ export async function POST(request: Request) {
     return Response.json({ ok: false, error: "Invalid JSON body" }, { status: 400 });
   }
 
-  if (!body.paperTitle || !body.paperAbstract) {
+  if (!VALID_TYPES.includes(body.analysisType)) {
     return Response.json(
-      { ok: false, error: "paperTitle and paperAbstract are required" },
+      { ok: false, error: `analysisType must be one of: ${VALID_TYPES.join(", ")}` },
       { status: 400 },
     );
   }
 
-  if (!["experiment_suggestions", "gap_analysis", "article_ideas"].includes(body.analysisType)) {
-    return Response.json(
-      { ok: false, error: "analysisType must be experiment_suggestions, gap_analysis, or article_ideas" },
-      { status: 400 },
-    );
+  if (body.analysisType === "feasibility") {
+    if (!body.papers || !Array.isArray(body.papers) || body.papers.length < 2) {
+      return Response.json(
+        { ok: false, error: "feasibility analysis requires a 'papers' array with at least 2 papers" },
+        { status: 400 },
+      );
+    }
+  } else {
+    if (!body.paperTitle || !body.paperAbstract) {
+      return Response.json(
+        { ok: false, error: "paperTitle and paperAbstract are required" },
+        { status: 400 },
+      );
+    }
   }
 
   const result = await askAdvisor(body);

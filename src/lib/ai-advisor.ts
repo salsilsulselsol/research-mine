@@ -1,13 +1,27 @@
 export type AdvisorProvider = "openrouter" | "nim";
 
+export type AnalysisType =
+  | "experiment_suggestions"
+  | "gap_analysis"
+  | "article_ideas"
+  | "feasibility";
+
+export type PaperInfo = {
+  title: string;
+  abstract: string;
+  technique?: string;
+  baseline?: string;
+};
+
 export type AdvisorRequest = {
   model?: string;
   provider?: AdvisorProvider;
-  paperTitle: string;
-  paperAbstract: string;
+  paperTitle?: string;
+  paperAbstract?: string;
+  papers?: PaperInfo[];
   technique?: string;
   baseline?: string;
-  analysisType: "experiment_suggestions" | "gap_analysis" | "article_ideas";
+  analysisType: AnalysisType;
 };
 
 export type AdvisorResponse = {
@@ -22,7 +36,7 @@ type ChatMessage = {
   content: string;
 };
 
-const SYSTEM_PROMPTS: Record<AdvisorRequest["analysisType"], string> = {
+const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
   experiment_suggestions:
     "You are an AI research assistant specializing in NLP experiment design. "
     + "Given a paper's details, suggest concrete experiment configurations: "
@@ -39,6 +53,19 @@ const SYSTEM_PROMPTS: Record<AdvisorRequest["analysisType"], string> = {
     + "(1) follow-up research directions, "
     + "(2) potential journal article angles, "
     + "(3) comparative studies that would be novel. "
+    + "Respond in Bahasa Indonesia.",
+  feasibility:
+    "You are an AI research feasibility analyst. Given a list of recent papers, "
+    + "compare them and recommend which ONE paper is most feasible to reproduce "
+    + "or extend using lightweight computing resources (e.g. Google Colab, single GPU, "
+    + "or simple Python scripts). Consider:\n"
+    + "- Computational requirements (model size, dataset size)\n"
+    + "- Code/dataset availability\n"
+    + "- Complexity of the approach\n"
+    + "- How easy it is to prototype\n"
+    + "- Whether it can be done with free/cheap resources\n\n"
+    + "For each paper, give a quick feasibility score (1-10) and a brief reason. "
+    + "Then recommend the single most doable paper and explain exactly how to approach it. "
     + "Respond in Bahasa Indonesia.",
 };
 
@@ -84,7 +111,7 @@ async function callOpenRouter(model: string, messages: ChatMessage[]): Promise<A
       model,
       messages,
       temperature: 0.7,
-      max_tokens: 2048,
+      max_tokens: 4096,
     }),
   });
 
@@ -125,7 +152,7 @@ async function callNim(model: string, messages: ChatMessage[]): Promise<AdvisorR
       model,
       messages,
       temperature: 0.7,
-      max_tokens: 2048,
+      max_tokens: 4096,
     }),
   });
 
@@ -145,6 +172,10 @@ async function callNim(model: string, messages: ChatMessage[]): Promise<AdvisorR
 }
 
 function buildUserPrompt(request: AdvisorRequest): string {
+  if (request.analysisType === "feasibility" && request.papers && request.papers.length > 0) {
+    return buildFeasibilityPrompt(request.papers);
+  }
+
   return `## Paper Details
 - **Title**: ${request.paperTitle}
 - **Abstract**: ${request.paperAbstract}
@@ -154,9 +185,36 @@ ${request.baseline ? `- **Baseline**: ${request.baseline}` : ""}
 ## Request
 ${request.analysisType === "experiment_suggestions"
     ? "Suggest experiment configurations, model comparisons, and ablation studies for this paper."
-    : request.analysisType === "gap_analysis"
-    ? "Identify research gaps, limitations, and unanswered questions in this paper."
-    : "Suggest follow-up research directions and journal article ideas based on this paper."}
+    : "Identify research gaps, limitations, and unanswered questions in this paper."}
+
+Respond in Bahasa Indonesia. Be specific and actionable.`;
+}
+
+function buildFeasibilityPrompt(papers: PaperInfo[]): string {
+  const paperList = papers
+    .map(
+      (p, i) => `## Paper ${i + 1}
+- **Title**: ${p.title}
+- **Abstract**: ${p.abstract}
+${p.technique ? `- **Technique**: ${p.technique}` : ""}
+${p.baseline ? `- **Baseline**: ${p.baseline}` : ""}`,
+    )
+    .join("\n\n");
+
+  return `${paperList}
+
+## Request
+Compare all the papers above. For each paper, give a feasibility score (1-10) considering:
+- How easy it is to reproduce with lightweight resources (Colab, single GPU, simple code)
+- Code/dataset availability
+- Computational requirements
+- Complexity of the approach
+
+Then recommend the ONE most doable paper and explain exactly:
+- What approach to take
+- What tools/frameworks to use
+- What datasets are needed
+- How to get started step by step
 
 Respond in Bahasa Indonesia. Be specific and actionable.`;
 }

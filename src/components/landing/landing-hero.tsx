@@ -64,26 +64,8 @@ export function LandingHero() {
     event.preventDefault();
     if (!arxivUrl) return;
     setSubmitting(true);
-    try {
-      const response = await fetch("/api/jobs", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ arxivUrl }),
-      });
-      if (response.ok) {
-        router.push("/dashboard");
-        return;
-      }
-      // Auth required or any other failure → bounce to dashboard with the URL
-      // pre-filled so the user can sign in and start there.
-      const params = new URLSearchParams({ arxivUrl });
-      router.push(`/dashboard?${params.toString()}`);
-    } catch {
-      const params = new URLSearchParams({ arxivUrl });
-      router.push(`/dashboard?${params.toString()}`);
-    } finally {
-      setSubmitting(false);
-    }
+    const params = new URLSearchParams({ arxivUrl });
+    router.push(`/dashboard?${params.toString()}`);
   };
 
   return (
