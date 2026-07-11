@@ -137,7 +137,7 @@ export async function askAdvisor(request: AdvisorRequest): Promise<AdvisorRespon
 async function callOpenRouter(model: string, messages: ChatMessage[]): Promise<AdvisorResponse> {
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
-    return callNim(model, messages);
+    return callNim(DEFAULT_MODELS.nim, messages);
   }
 
   const baseUrl = process.env.OPENROUTER_BASE_URL ?? "https://openrouter.ai/api/v1";
@@ -158,13 +158,8 @@ async function callOpenRouter(model: string, messages: ChatMessage[]): Promise<A
   });
 
   if (!response.ok) {
-    const text = await response.text();
-    return {
-      provider: "openrouter",
-      model,
-      content: "",
-      error: `OpenRouter API error: ${response.status} ${text}`,
-    };
+    // OpenRouter gagal → fallback ke NIM
+    return callNim(DEFAULT_MODELS.nim, messages);
   }
 
   const data = (await response.json()) as { choices?: { message?: { content?: string } }[] };
