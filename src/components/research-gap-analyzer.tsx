@@ -7,6 +7,7 @@ import {
   Cpu,
   FileCode2,
   GitFork,
+  Lightbulb,
   Loader2,
   Sparkles,
   Trophy,
@@ -54,29 +55,50 @@ type FeasibilityResult = {
 /* ------------------------------------------------------------------ */
 
 function parseFeasibilityJson(raw: string): FeasibilityResult | null {
-  const match = raw.match(/```json\s*([\s\S]*?)```/);
-  const json = match?.[1] ?? raw;
+  let json = raw;
+
+  // Coba extract dari ```json ... ``` atau ``` ... ```
+  const codeMatch = raw.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (codeMatch) {
+    json = codeMatch[1];
+  }
+
+  // Cari { pertama dan } terakhir
+  const firstBrace = json.indexOf("{");
+  const lastBrace = json.lastIndexOf("}");
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    json = json.slice(firstBrace, lastBrace + 1);
+  }
+
+  // Coba parse langsung
   try {
-    const parsed = JSON.parse(json) as FeasibilityResult;
+    const parsed = JSON.parse(json);
     if (parsed.scores && Array.isArray(parsed.scores) && parsed.winner) {
       return parsed;
     }
-    return null;
   } catch {
-    return null;
+    // cleanup: hapus smart quotes, trailing commas
+    try {
+      const cleaned = json
+        .replace(/[\u201C\u201D]/g, '"')
+        .replace(/[\u2018\u2019]/g, "'")
+        .replace(/,\s*}/g, "}")
+        .replace(/,\s*]/g, "]");
+      const parsed = JSON.parse(cleaned);
+      if (parsed.scores && Array.isArray(parsed.scores) && parsed.winner) {
+        return parsed;
+      }
+    } catch {
+      return null;
+    }
   }
+  return null;
 }
 
 function scoreColor(score: number): string {
   if (score >= 8) return "text-emerald-500";
   if (score >= 6) return "text-amber-500";
   return "text-red-500";
-}
-
-function scoreBg(score: number): string {
-  if (score >= 8) return "bg-emerald-500/10 border-emerald-500/30";
-  if (score >= 6) return "bg-amber-500/10 border-amber-500/30";
-  return "bg-red-500/10 border-red-500/30";
 }
 
 /* ------------------------------------------------------------------ */
@@ -223,17 +245,30 @@ export function SinglePaperAnalyzer({
 
 export function MultiPaperAnalyzer({
   papers,
-  paperArxivIds,
   disabled,
 }: {
   papers: PaperInfo[];
-  paperArxivIds?: string[];
   disabled: boolean;
 }) {
   const [result, setResult] = useState<string | null>(null);
-  const [feasibility, setFeasibility] = useState<FeasibilityResult | null>(null);
+  const [feasibility, setFeasibility] = useState<FeasibilityResult | null>(
+    null
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Winner analysis state
+  const [winnerAnalysis, setWinnerAnalysis] = useState<{
+    content: string;
+    type: string;
+  } | null>(null);
+  const [winnerAnalysisLoading, setWinnerAnalysisLoading] = useState<
+    string | null
+  >(null);
+  const [winnerAnalysisError, setWinnerAnalysisError] =
+    useState<string | null>(null);
+
+  // Implementation plan state
   const [implPlanPaper, setImplPlanPaper] = useState<string | null>(null);
   const [implPlanResult, setImplPlanResult] = useState<string | null>(null);
   const [implPlanLoading, setImplPlanLoading] = useState(false);
@@ -245,6 +280,10 @@ export function MultiPaperAnalyzer({
     setError(null);
     setResult(null);
     setFeasibility(null);
+    setWinnerAnalysis(null);
+    setWinnerAnalysisError(null);
+    setImplPlanResult(null);
+    setImplPlanError(null);
     try {
       const response = await fetch("/api/advisor", {
         method: "POST",
@@ -269,6 +308,41 @@ export function MultiPaperAnalyzer({
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function analyzeWinner(type: string) {
+    if (!feasibility || !papers[feasibility.winner.paperIndex]) return;
+    const paper = papers[feasibility.winner.paperIndex];
+    setWinnerAnalysisLoading(type);
+    setWinnerAnalysisError(null);
+    setWinnerAnalysis(null);
+    try {
+      const response = await fetch("/api/advisor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          paperTitle: paper.title,
+          paperAbstract: paper.abstract,
+          paperFullText: paper.fullText,
+          analysisType: type,
+        }),
+      });
+      const data = (await response.json()) as {
+        ok?: boolean;
+        content?: string;
+        error?: string;
+      };
+      if (!data.ok || !data.content) {
+        throw new Error(data.error ?? "Advisor API error");
+      }
+      setWinnerAnalysis({ content: data.content, type });
+    } catch (caught) {
+      setWinnerAnalysisError(
+        caught instanceof Error ? caught.message : String(caught)
+      );
+    } finally {
+      setWinnerAnalysisLoading(null);
     }
   }
 
@@ -300,7 +374,9 @@ export function MultiPaperAnalyzer({
       }
       setImplPlanResult(data.content);
     } catch (caught) {
-      setImplPlanError(caught instanceof Error ? caught.message : String(caught));
+      setImplPlanError(
+        caught instanceof Error ? caught.message : String(caught)
+      );
     } finally {
       setImplPlanLoading(false);
     }
@@ -329,8 +405,16 @@ export function MultiPaperAnalyzer({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <Button size="sm" onClick={analyzeFeasibility} disabled={disabled || loading}>
-            {loading ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : <Trophy className="mr-1 h-3 w-3" />}
+          <Button
+            size="sm"
+            onClick={analyzeFeasibility}
+            disabled={disabled || loading}
+          >
+            {loading ? (
+              <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+            ) : (
+              <Trophy className="mr-1 h-3 w-3" />
+            )}
             {loading ? "Analyzing..." : "Which Paper is Most Doable?"}
           </Button>
 
@@ -415,11 +499,13 @@ export function MultiPaperAnalyzer({
                       </p>
                       <span
                         className={`shrink-0 text-lg font-bold tabular-nums ${scoreColor(
-                          s.score,
+                          s.score
                         )}`}
                       >
                         {s.score}
-                        <span className="text-xs text-muted-foreground">/10</span>
+                        <span className="text-xs text-muted-foreground">
+                          /10
+                        </span>
                       </span>
                     </div>
 
@@ -517,22 +603,85 @@ export function MultiPaperAnalyzer({
               </p>
             </div>
 
-            <Button
-              size="sm"
-              variant="default"
-              className="w-full"
-              onClick={() => generateImplPlan(feasibility.winner.paperIndex)}
-              disabled={implPlanLoading}
-            >
-              {implPlanLoading ? (
-                <Loader2 className="mr-1 h-3 w-3 animate-spin" />
-              ) : (
-                <FileCode2 className="mr-1 h-3 w-3" />
+            {/* Rekomendasi Penelitian — analisis lanjutan untuk paper pemenang */}
+            <div className="border-t pt-3">
+              <p className="flex items-center gap-1.5 text-sm font-medium mb-3">
+                <Lightbulb className="h-4 w-4 text-amber-500" />
+                Rekomendasi Penelitian Lanjutan
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => analyzeWinner("gap_analysis")}
+                  disabled={winnerAnalysisLoading !== null}
+                >
+                  {winnerAnalysisLoading === "gap_analysis" ? (
+                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                  ) : null}
+                  Gap Analysis
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => analyzeWinner("article_ideas")}
+                  disabled={winnerAnalysisLoading !== null}
+                >
+                  {winnerAnalysisLoading === "article_ideas" ? (
+                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                  ) : null}
+                  Ide Paper Baru
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => analyzeWinner("experiment_suggestions")}
+                  disabled={winnerAnalysisLoading !== null}
+                >
+                  {winnerAnalysisLoading === "experiment_suggestions" ? (
+                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                  ) : null}
+                  Saran Eksperimen
+                </Button>
+                <Button
+                  size="sm"
+                  variant="default"
+                  onClick={() =>
+                    generateImplPlan(feasibility.winner.paperIndex)
+                  }
+                  disabled={implPlanLoading}
+                >
+                  {implPlanLoading ? (
+                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                  ) : (
+                    <FileCode2 className="mr-1 h-3 w-3" />
+                  )}
+                  {implPlanLoading
+                    ? "Generating..."
+                    : "Implementation Plan"}
+                </Button>
+              </div>
+
+              {winnerAnalysisError && (
+                <Alert variant="destructive" className="mt-3">
+                  <AlertTitle>Error</AlertTitle>
+                  <AlertDescription>{winnerAnalysisError}</AlertDescription>
+                </Alert>
               )}
-              {implPlanLoading
-                ? "Generating..."
-                : "Generate Implementation Plan Detail"}
-            </Button>
+
+              {winnerAnalysisLoading ? (
+                <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Menganalisis...
+                </div>
+              ) : null}
+
+              {winnerAnalysis ? (
+                <div className="mt-3 rounded-md border bg-muted/30 p-4 text-sm leading-relaxed whitespace-pre-wrap">
+                  {winnerAnalysis.content}
+                </div>
+              ) : null}
+            </div>
           </CardContent>
         </Card>
       )}
@@ -567,7 +716,7 @@ export function MultiPaperAnalyzer({
       )}
 
       {/* Fallback raw text if JSON parsing failed */}
-      {result && !feasibility && (
+      {result && !feasibility && !loading && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm font-medium">

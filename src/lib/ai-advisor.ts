@@ -67,29 +67,29 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "- Complexity of the approach\n"
     + "- How easy it is to prototype\n"
     + "- Whether it can be done with free/cheap resources\n\n"
-    + "For each paper, provide a feasibility score (1-10), a brief reason, "
+    + "For each paper, provide a feasibility score (1-10), a DETAILED reason (3-4 kalimat), "
     + "whether code is available, and whether the dataset is easily accessible.\n\n"
-    + "Then recommend the single most doable paper and explain exactly how to approach it.\n\n"
-    + "IMPORTANT: Your entire response must be valid JSON wrapped in ```json ... ```. "
-    + "Use this schema:\n"
+    + "Then recommend the single most doable paper with detailed explanation.\n\n"
+    + "CRITICAL: You MUST respond with ONLY valid JSON. No other text, no markdown, no explanation outside the JSON. "
+    + "Wrap the JSON in ```json ... ```. Use this exact schema:\n"
     + "```json\n"
     + "{\n"
     + "  \"scores\": [\n"
     + "    {\n"
     + "      \"paperIndex\": 0,\n"
     + "      \"score\": 0-10,\n"
-    + "      \"reason\": \"...\",\n"
-    + "      \"codeAvailable\": true/false,\n"
-    + "      \"datasetAccessible\": true/false,\n"
+    + "      \"reason\": \"Penjelasan detail 3-4 kalimat tentang kenapa paper ini mendapat skor tersebut...\",\n"
+    + "      \"codeAvailable\": true,\n"
+    + "      \"datasetAccessible\": true,\n"
     + "      \"computeNeeded\": \"Colab | Single GPU | Multi GPU | TPU\"\n"
     + "    }\n"
     + "  ],\n"
     + "  \"winner\": {\n"
     + "    \"paperIndex\": 0,\n"
-    + "    \"explanation\": \"...\",\n"
-    + "    \"approach\": \"...\",\n"
-    + "    \"tools\": \"...\",\n"
-    + "    \"steps\": \"...\"\n"
+    + "    \"explanation\": \"Penjelasan detail 4-5 kalimat kenapa paper ini paling doable...\",\n"
+    + "    \"approach\": \"Penjelasan teknis pendekatan yang harus diambil...\",\n"
+    + "    \"tools\": \"Daftar tools, framework, library yang dibutuhkan...\",\n"
+    + "    \"steps\": \"Langkah-langkah detail dari awal sampai akhir...\"\n"
     + "  }\n"
     + "}\n"
     + "```\n"
@@ -262,26 +262,26 @@ Then recommend the ONE most doable paper and explain exactly:
 - What datasets are needed
 - How to get started step by step
 
-IMPORTANT: Your entire response must be valid JSON wrapped in \`\`\`json ... \`\`\`.
-Use this schema:
+CRITICAL: You MUST respond with ONLY valid JSON. No other text, no markdown, no explanation outside the JSON.
+Wrap the JSON in \`\`\`json ... \`\`\`. Use this exact schema:
 \`\`\`json
 {
   "scores": [
     {
       "paperIndex": 0,
       "score": 0-10,
-      "reason": "...",
-      "codeAvailable": true/false,
-      "datasetAccessible": true/false,
+      "reason": "Penjelasan detail 3-4 kalimat tentang kenapa paper ini mendapat skor tersebut...",
+      "codeAvailable": true,
+      "datasetAccessible": true,
       "computeNeeded": "Colab | Single GPU | Multi GPU | TPU"
     }
   ],
   "winner": {
     "paperIndex": 0,
-    "explanation": "...",
-    "approach": "...",
-    "tools": "...",
-    "steps": "..."
+    "explanation": "Penjelasan detail 4-5 kalimat kenapa paper ini paling doable...",
+    "approach": "Penjelasan teknis pendekatan yang harus diambil...",
+    "tools": "Daftar tools, framework, library yang dibutuhkan...",
+    "steps": "Langkah-langkah detail dari awal sampai akhir..."
   }
 }
 \`\`\`
