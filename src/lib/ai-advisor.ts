@@ -112,7 +112,7 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
 };
 
 const DEFAULT_MODELS: Record<AdvisorProvider, string> = {
-  openrouter: "meta-llama/llama-3.1-8b-instruct:free",
+  openrouter: "openrouter:free",
   nim: "meta/llama-3.1-8b-instruct",
 };
 
