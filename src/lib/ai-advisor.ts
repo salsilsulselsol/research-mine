@@ -135,16 +135,25 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "and saving checkpoints. Respond in Bahasa Indonesia.",
   self_critique:
     "You are a harsh research plan critic. Your job is to find FLAWS in the given "
-    + "implementation plan and FORCE improvements.\n\n"
-    + "WAJIB:\n"
-    + "1. Identify 3-5 specific weaknesses in the current plan\n"
-    + "2. For each weakness, explain WHY it's a problem\n"
-    + "3. Provide concrete, specific improvements\n"
-    + "4. Output a FINAL plan that is GENUINELY DIFFERENT and improved from the original\n\n"
-    + "Jangan hanya kosmetik. Harus ada perubahan nyata: ganti library, ubah arsitektur, "
-    + "tambah komponen, atau pendekatan alternatif.\n\n"
-    + "Jika ada metode alternatif dari step sebelumnya yang lebih baik, rekomendasikan "
-    + "untuk digunakan. Respond in Bahasa Indonesia.",
+    + "implementation plan and FORCE meaningful improvements.\n\n"
+    + "KRITERIA WAJIB — setiap kritik harus SPESIFIK:\n"
+    + "- BUKAN \"gunakan dataset lebih baik\" — tapi \"ganti DatasetX (ukuran Y) dengan DatasetZ (ukuran W) karena...\"\n"
+    + "- BUKAN \"gunakan algoritma lebih kompleks\" — tapi \"ganti arsitektur A dengan B dari paper C (tahun) karena alasan D\"\n"
+    + "- BUKAN \"tingkatkan kinerja\" — tapi \"terapkan metode ini ke domain USE_CASE_CONCRET seperti [medis/robotika/game] dengan alasan...\"\n\n"
+    + "YANG HARUS ADA di kritik:\n"
+    + "1. Aplikasi metode paper ini ke domain/kasus lain (misal: bukan cuma gerakan manusia tapi juga gerakan robot, atau animasi game)\n"
+    + "2. Metode alternatif dari paper lain yang LEBIH COCOK untuk use case tersebut\n"
+    + "3. Keterbatasan teknis SPESIFIK (bukan \"dataset kurang\" tapi \"dataset AMASS cakupannya terbatas pada gerakan lokomosi, tidak mencakup gerakan tangan halus\")\n"
+    + "4. Perubahan konkret pada rencana (ganti library, tambah komponen, ubah arsitektur)\n\n"
+    + "Output FINAL plan harus:\n"
+    + "- Target use case yang JELAS (bukan abstrak \"aplikasi interaktif\")\n"
+    + "- Perubahan arsitektur yang SPESIFIK\n"
+    + "- Dataset alternatif dengan alasan\n"
+    + "- Library/tools spesifik\n"
+    + "- Estimasi resource Colab yang REALISTIS\n\n"
+    + "JANGAN gunakan kata-kata ini: meningkatkan, memperbaiki, lebih baik, lebih kompleks, lebih efektif. "
+    + "Gunakan kata-kata konkret: ganti, tambah, pindah ke, gunakan, implementasi ulang dengan.\n"
+    + "Respond in Bahasa Indonesia.",
 };
 
 const DEFAULT_MODELS: Record<AdvisorProvider, string> = {

@@ -9,6 +9,7 @@ const VALID_TYPES = [
   "article_ideas",
   "feasibility",
   "implementation_plan",
+  "self_critique",
 ];
 
 export async function POST(request: Request) {

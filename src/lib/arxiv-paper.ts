@@ -74,7 +74,7 @@ function parseFeed(xml: string): ArxivPaper[] {
       const absUrl = `https://arxiv.org/abs/${arxivId}`;
       return { arxivId, title, authors, abstract, pdfUrl, absUrl, published, category };
     })
-    .filter((p) => p.title && p.arxivId);
+    .filter((p) => p.title && p.arxivId && p.abstract.length > 50);
 }
 
 async function extractPdfText(pdfUrl: string): Promise<string | undefined> {

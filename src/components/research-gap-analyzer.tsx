@@ -166,18 +166,22 @@ function DeepResearchAnalyzer({ paper }: { paper: PaperInfo }) {
       ? `\n🔗 **arXiv**: ${paper.arxivUrl}\n`
       : "";
 
-    await runStep(3, "self_critique", `## Gap Analysis\n${gaps}\n\n## Metode Alternatif\n${ideas}\n\n## Rencana Awal\n${plan}\n\n---\nKritik rencana awal di atas dengan keras. Cari 3-5 kelemahan spesifik. Lalu hasilkan FINAL plan yang lebih baik dengan format ini:\n\n## Berdasarkan Paper: ${paper.title}${arxivSection}
+    await runStep(3, "self_critique", `## Gap Analysis\n${gaps}\n\n## Metode Alternatif\n${ideas}\n\n## Rencana Awal\n${plan}\n\n---\nKRITIK rencana awal di atas. Kriteria WAJIB:\n\n1. JELAS: aplikasi metode paper ini ke domain/kasus LAIN (bukan cuma domain paper aslinya). Misal: ke robotika, medis, game, animasi, dll.\n2. SPESIFIK: jangan \"gunakan dataset lebih baik\", tapi \"ganti dataset X dengan Y karena...\"\n3. Jangan gunakan kata: meningkatkan, memperbaiki, lebih efektif, lebih baik, lebih kompleks.\n4. Pake kata: ganti, tambah, pindah, gunakan, implementasi ulang dengan.\n\nHasilkan FINAL plan dengan format:\n\n## Berdasarkan Paper: ${paper.title}${arxivSection}
+
+## Aplikasi ke Domain Lain
+[Jelaskan aplikasi metode ini ke domain/kasus lain selain paper asli]
 
 ## Kelemahan Rencana Awal
-1. ...
+1. [Spesifik: bukan \"dataset kurang\" tapi \"DatasetX tidak mencakup...\"]
 2. ...
 3. ...
 
-## Perbaikan yang Dilakukan
-- [Setiap kelemahan → perbaikan konkret]
+## Perbaikan Konkret
+- Ganti [A] dengan [B] karena [alasan spesifik]
+- Tambah [C] untuk [tujuan spesifik]
 
 ## Final Implementation Plan
-[Rencana final dengan detail lengkap untuk dijalankan di Colab]
+[Rencana final: target use case jelas, arsitektur spesifik, dataset konkret, library versi tertentu, estimasi Colab realistis]
 
 ### Catatan
 Rencana ini dapat diubah tergantung pertimbangan lanjutan, hasil eksperimen awal, atau ketersediaan resource.`);
@@ -455,6 +459,7 @@ export function MultiPaperAnalyzer({
   const [implPlanResult, setImplPlanResult] = useState<string | null>(null);
   const [implPlanLoading, setImplPlanLoading] = useState(false);
   const [implPlanError, setImplPlanError] = useState<string | null>(null);
+  const [deepResearchIndex, setDeepResearchIndex] = useState<number | null>(null);
 
   async function analyzeFeasibility() {
     if (papers.length < 2) return;
@@ -687,6 +692,30 @@ export function MultiPaperAnalyzer({
                         {s.computeNeeded}
                       </Badge>
                     </div>
+
+                    <div className="mt-2">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs"
+                        onClick={() =>
+                          setDeepResearchIndex(
+                            deepResearchIndex === s.paperIndex
+                              ? null
+                              : s.paperIndex,
+                          )
+                        }
+                      >
+                        <Layers className="mr-1 h-3 w-3" />
+                        Deep Research
+                      </Button>
+                    </div>
+
+                    {deepResearchIndex === s.paperIndex && paper && (
+                      <div className="mt-2 border-t pt-2">
+                        <DeepResearchAnalyzer paper={paper} />
+                      </div>
+                    )}
                   </div>
                 </div>
               );
