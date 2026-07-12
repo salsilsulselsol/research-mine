@@ -108,14 +108,39 @@ function scoreColor(s: number) {
 function DeepResearchAnalyzer({ paper }: { paper: PaperInfo }) {
   const [expanded, setExpanded] = useState(false);
   const [steps, setSteps] = useState<DeepStepState[]>([
-    { label: "Gap Analysis", status: "pending" },
-    { label: "Research Ideas", status: "pending" },
+    { label: "Analisis Kesenjangan", status: "pending" },
+    { label: "Eksplorasi Metode Alternatif", status: "pending" },
     { label: "Implementation Plan", status: "pending" },
-    { label: "Self-Critique & Refinement", status: "pending" },
+    { label: "Perbaikan & Finalisasi", status: "pending" },
   ]);
   const [fullOutput, setFullOutput] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function searchRelatedPapers(): Promise<string> {
+    const words = paper.title
+      .replace(/[^a-zA-Z0-9\s]/g, "")
+      .split(/\s+/)
+      .filter((w) => w.length > 3)
+      .slice(0, 6);
+    if (words.length === 0) return "";
+    const query = words.join("+");
+    try {
+      const res = await fetch(`/api/search?q=${query}&max=5`);
+      const data = await res.json();
+      if (!data.ok || !data.papers?.length) return "";
+      return data.papers
+        .filter((p: { id: string }) => p.id !== paper.arxivUrl?.split("/").pop())
+        .slice(0, 3)
+        .map(
+          (p: { title: string; authors: string[]; absUrl: string }) =>
+            `- **${p.title}** (${p.authors?.[0] ?? "?"}) — ${p.absUrl}`,
+        )
+        .join("\n");
+    } catch {
+      return "";
+    }
+  }
 
   async function runDeepAnalysis() {
     setRunning(true);
@@ -126,7 +151,12 @@ function DeepResearchAnalyzer({ paper }: { paper: PaperInfo }) {
     const gaps = await runStep(0, "gap_analysis");
     if (!gaps) return;
 
-    const ideas = await runStep(1, "article_ideas", gaps);
+    const relatedPapers = await searchRelatedPapers();
+    const altContext = relatedPapers
+      ? `${gaps}\n\n## Paper Terkait (Metode Alternatif)\n${relatedPapers}\n\nBerdasarkan paper-paper di atas dan pengetahuanmu tentang metode lain, jelaskan alternatif metode yang bisa digunakan.`
+      : `${gaps}\n\nBerdasarkan pengetahuanmu tentang metode di bidang ini, jelaskan alternatif metode dari paper lain yang bisa dikombinasikan atau menggantikan pendekatan paper utama.`;
+
+    const ideas = await runStep(1, "article_ideas", altContext);
     if (!ideas) return;
 
     const plan = await runStep(2, "implementation_plan", ideas);
@@ -136,15 +166,18 @@ function DeepResearchAnalyzer({ paper }: { paper: PaperInfo }) {
       ? `\n🔗 **arXiv**: ${paper.arxivUrl}\n`
       : "";
 
-    await runStep(3, "implementation_plan", `Gap Analysis:\n${gaps}\n\nResearch Ideas:\n${ideas}\n\nImplementation Plan:\n${plan}\n\n---\nSekarang hasilkan output FINAL dengan format berikut:
+    await runStep(3, "self_critique", `## Gap Analysis\n${gaps}\n\n## Metode Alternatif\n${ideas}\n\n## Rencana Awal\n${plan}\n\n---\nKritik rencana awal di atas dengan keras. Cari 3-5 kelemahan spesifik. Lalu hasilkan FINAL plan yang lebih baik dengan format ini:\n\n## Berdasarkan Paper: ${paper.title}${arxivSection}
 
-## Berdasarkan Paper: ${paper.title}${arxivSection}
+## Kelemahan Rencana Awal
+1. ...
+2. ...
+3. ...
 
-### Ringkasan & Modifikasi yang Akan Dilakukan
-[Paper ini membahas tentang... Saya akan mengubah/mengembangkan: ...]
+## Perbaikan yang Dilakukan
+- [Setiap kelemahan → perbaikan konkret]
 
-### Detail Rencana Implementasi
-[Refined implementation plan yang lebih detail, lengkap, dan siap pakai di Colab]
+## Final Implementation Plan
+[Rencana final dengan detail lengkap untuk dijalankan di Colab]
 
 ### Catatan
 Rencana ini dapat diubah tergantung pertimbangan lanjutan, hasil eksperimen awal, atau ketersediaan resource.`);

@@ -5,7 +5,8 @@ export type AnalysisType =
   | "gap_analysis"
   | "article_ideas"
   | "feasibility"
-  | "implementation_plan";
+  | "implementation_plan"
+  | "self_critique";
 
 export type PaperInfo = {
   title: string;
@@ -55,11 +56,15 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "(3) potential improvements or extensions. "
     + "Respond in Bahasa Indonesia.",
   article_ideas:
-    "You are an AI research idea generator. Given a paper's details, suggest: "
-    + "(1) follow-up research directions, "
-    + "(2) potential journal article angles, "
-    + "(3) comparative studies that would be novel. "
-    + "Respond in Bahasa Indonesia.",
+    "You are an AI research method explorer. Given a paper's details and related papers, "
+    + "suggest ALTERNATIVE methods and approaches from OTHER papers that could be "
+    + "combined with or replace the current paper's approach.\n\n"
+    + "For each alternative method:\n"
+    + "- Nama metode dan paper asalnya\n"
+    + "- Kenapa metode ini menarik sebagai alternatif\n"
+    + "- Bagaimana metode ini bisa dikombinasikan dengan paper utama\n"
+    + "- Kelebihan dan kekurangan dibanding pendekatan paper utama\n\n"
+    + "Respond in Bahasa Indonesia. Be specific: sebut nama penulis/tahun paper alternatif jika tahu.",
   feasibility:
     "You are an AI research feasibility analyst. Given a list of recent papers, "
     + "compare them and recommend which ONE paper is MOST feasible to reproduce "
@@ -128,6 +133,18 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "8. **Langkah Selanjutnya** — How to extend beyond the paper\n\n"
     + "Include Colab-specific tips like mounting Google Drive, using GPU runtime, "
     + "and saving checkpoints. Respond in Bahasa Indonesia.",
+  self_critique:
+    "You are a harsh research plan critic. Your job is to find FLAWS in the given "
+    + "implementation plan and FORCE improvements.\n\n"
+    + "WAJIB:\n"
+    + "1. Identify 3-5 specific weaknesses in the current plan\n"
+    + "2. For each weakness, explain WHY it's a problem\n"
+    + "3. Provide concrete, specific improvements\n"
+    + "4. Output a FINAL plan that is GENUINELY DIFFERENT and improved from the original\n\n"
+    + "Jangan hanya kosmetik. Harus ada perubahan nyata: ganti library, ubah arsitektur, "
+    + "tambah komponen, atau pendekatan alternatif.\n\n"
+    + "Jika ada metode alternatif dari step sebelumnya yang lebih baik, rekomendasikan "
+    + "untuk digunakan. Respond in Bahasa Indonesia.",
 };
 
 const DEFAULT_MODELS: Record<AdvisorProvider, string> = {
@@ -266,6 +283,16 @@ ${request.analysisType === "experiment_suggestions"
       + "[Langkah-langkah implementasi detail]\n\n"
       + "### Catatan\n"
       + "Rencana ini dapat diubah tergantung pertimbangan lanjutan, hasil eksperimen awal, atau ketersediaan resource."
+    : request.analysisType === "self_critique"
+    ? "Terapkan self-critique pada implementation plan di atas. Cari kelemahan, lalu hasilkan "
+      + "FINAL plan yang lebih baik dengan format:\n"
+      + "## Kelemahan Rencana Awal\n"
+      + "- [daftar 3-5 kelemahan spesifik]\n\n"
+      + "## Perbaikan yang Dilakukan\n"
+      + "- [perubahan konkret untuk setiap kelemahan]\n\n"
+      + "## Final Implementation Plan\n"
+      + "[Rencana final yang sudah diperbaiki dengan detail]\n\n"
+      + "JANGAN hanya mengulang rencana awal. Harus ada perubahan nyata."
     : "Identify research gaps, limitations, and unanswered questions in this paper."}
 
 Respond in Bahasa Indonesia. Be specific and actionable.`;
