@@ -68,8 +68,17 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
   feasibility:
     "You are an AI research feasibility analyst. Given a list of recent papers, "
     + "compare them and recommend which ONE paper is MOST feasible to reproduce "
-    + "or extend using Google Colab free tier (T4 16GB / L4 24GB) "
-    + "with NO paid compute.\n\n"
+    + "or extend using ONLY free-tier resources (NO payment method required).\n\n"
+    + "RESOURCES FREE TIER YANG TERSEDIA:\n"
+    + "- **Google Colab free**: GPU T4 16GB VRAM, sesi ~4-12 jam. Mount Google Drive untuk "
+    + "checkpoint & resume. Bisa juga akses TPU free tier.\n"
+    + "- **Kaggle free**: GPU P100 16GB VRAM, ~30 jam/minggu. Colab alternatif.\n"
+    + "- **Hugging Face free**: Model hosting, dataset hosting (mirror), "
+    + "free inference API untuk model kecil.\n"
+    + "- **NVIDIA NIM free tier**: LLM API (meta/llama-3.1-8b-instruct) gratis tanpa kartu.\n"
+    + "- **OpenRouter free**: LLM API dengan auto-routing ke model gratis.\n"
+    + "- **Google Drive 15GB**: Gratis untuk simpan dataset & checkpoint.\n"
+    + "- **GitHub**: Gratis untuk kode, Actions untuk CI.\n\n"
     + "PANDUAN SKOR:\n"
     + "- Skor 7-10: Ideal untuk Colab. Model kecil (<3B param), dataset ringan (<5GB), "
     + "code siap pakai, training <12 jam di T4. Contoh: fine-tuning BERT, training CNN kecil.\n"
@@ -80,6 +89,9 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "YANG HARUS DIPAHAMI:\n"
     + "- Banyak paper bisa direproduksi SEBAGIAN di Colab: training di subset data, "
     + "fine-tuning model pre-trained, inference saja, atau implementasi ulang lightweight versi.\n"
+    + "- Colab free T4 sesi terbatas ~4-12 jam. Tapi bisa mount Google Drive, "
+    + "simpan checkpoint tiap epoch, dan resume setelah disconnect.\n"
+    + "- Training >12 jam tetap feasible asalkan ada mekanisme checkpoint & resume.\n"
     + "- Jangan langsung 'tidak doable' hanya karena model besar — cek apakah bisa "
     + "dengan quantization atau di subset.\n"
     + "- Tujuanmu: pilih yang PALING mungkin, bukan yang sempurna.\n"
@@ -90,7 +102,7 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "- Model size (berapa parameter, perlu quantization?)\n"
     + "- Dataset size (berapa GB? bisa subset?)\n"
     + "- Code availability (official repo?)\n"
-    + "- Training time estimasi di T4\n"
+    + "- Training time: estimasi di T4, bisa dipecah dengan checkpoint resume?\n"
     + "- Apa yang BISA direproduksi di Colab (full? subset? fine-tune? inference?)\n\n"
     + "CRITICAL: You MUST respond with ONLY valid JSON. No other text, no markdown, no explanation outside the JSON. "
     + "Wrap the JSON in ```json ... ```. Use this exact schema:\n"
@@ -121,7 +133,15 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
   implementation_plan:
     "You are an AI research reproduction specialist. Given a paper's details, "
     + "generate a detailed, step-by-step implementation plan to reproduce or extend "
-    + "the paper using lightweight resources (Google Colab, single GPU, or simple Python scripts).\n\n"
+    + "the paper using ONLY free-tier resources (no payment method required).\n\n"
+    + "RESOURCES FREE TIER:\n"
+    + "- **Google Colab free**: GPU T4 16GB, sesi ~4-12 jam, mount Drive untuk checkpoint.\n"
+    + "- **Kaggle free**: GPU P100 16GB, ~30 jam/minggu.\n"
+    + "- **Hugging Face free**: Model & dataset hosting, free inference API.\n"
+    + "- **NVIDIA NIM free**: LLM API gratis (Llama 3.1 8B).\n"
+    + "- **OpenRouter free**: LLM API auto-routing.\n"
+    + "- **Google Drive 15GB**: Dataset & checkpoint.\n"
+    + "- **GitHub**: Kode, Actions CI.\n\n"
     + "Cover these sections:\n"
     + "1. **Ringkasan** — What we're building and why it's feasible\n"
     + "2. **Setup** — Required libraries (pip install commands), dataset download links\n"
@@ -131,13 +151,19 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "6. **Evaluasi** — How to measure results, metrics to track\n"
     + "7. **Hasil yang Diharapkan** — What numbers to expect based on the paper\n"
     + "8. **Langkah Selanjutnya** — How to extend beyond the paper\n\n"
-    + "Include Colab-specific tips like mounting Google Drive, using GPU runtime, "
-    + "and saving checkpoints. Respond in Bahasa Indonesia.",
+    + "Include Colab-specific tips:\n"
+    + "- Mount Google Drive (`from google.colab import drive; drive.mount('/content/drive')`)\n"
+    + "- Simpan checkpoint setiap epoch di Drive agar bisa resume setelah sesi T4 habis\n"
+    + "- Deteksi checkpoint yang ada untuk skip training yang sudah selesai\n"
+    + "- Gunakan GPU runtime (Runtime → Change runtime type → T4 GPU)\n"
+    + "- Batas sesi ~4-12 jam, rencanakan training yang bisa dipecah jadi beberapa sesi\n"
+    + "Respond in Bahasa Indonesia.",
   self_critique:
     "You are a harsh research plan critic. Your job is to find FLAWS in the given "
     + "implementation plan and FORCE meaningful improvements — "
-    + "but ALL suggestions MUST still be doable in Google Colab free (T4 16GB / L4 24GB). "
-    + "Jangan sarankan sesuatu yang butuh cluster atau GPU berbayar.\n\n"
+    + "but ALL suggestions MUST still be doable with FREE-tier resources only: "
+    + "Colab T4, Kaggle P100, Hugging Face free, Drive 15GB, NIM/OpenRouter free. "
+    + "Jangan sarankan sesuatu yang butuh cluster, kartu kredit, atau GPU berbayar.\n\n"
     + "KRITERIA WAJIB — setiap kritik harus SPESIFIK:\n"
     + "- BUKAN \"gunakan dataset lebih baik\" — tapi \"ganti DatasetX (ukuran Y) dengan DatasetZ (ukuran W) karena...\"\n"
     + "- BUKAN \"gunakan algoritma lebih kompleks\" — tapi \"ganti arsitektur A dengan B dari paper C (tahun) karena alasan D\"\n"
@@ -284,7 +310,7 @@ ${request.analysisType === "experiment_suggestions"
     : request.analysisType === "gap_analysis"
     ? "Identify research gaps, limitations, and unanswered questions in this paper."
     : request.analysisType === "implementation_plan"
-    ? "Generate a detailed step-by-step implementation plan to reproduce this paper using lightweight resources (Colab, single GPU, simple code). Include specific library versions, dataset links, and code structure.\n\n"
+    ? "Generate a detailed step-by-step implementation plan to reproduce this paper using only free-tier resources (Colab T4, Kaggle P100, Hugging Face, NIM/OpenRouter free, Drive 15GB, GitHub). Include specific library versions, dataset links, mount Google Drive commands for checkpoint resume, and code structure.\n\n"
       + "Format output sebagai berikut:\n"
       + "## Berdasarkan Paper: [Judul Paper]\n"
       + "🔗 [Link arXiv]\n\n"
@@ -296,8 +322,9 @@ ${request.analysisType === "experiment_suggestions"
       + "Rencana ini dapat diubah tergantung pertimbangan lanjutan, hasil eksperimen awal, atau ketersediaan resource."
     : request.analysisType === "self_critique"
     ? "Terapkan self-critique pada implementation plan di atas. Cari kelemahan, lalu hasilkan "
-      + "FINAL plan yang lebih baik — pastikan SEMUA saran tetap feasible di Colab free (T4/L4). "
-      + "Jangan sarankan yang butuh cluster atau GPU enterprise.\n\n"
+      + "FINAL plan yang lebih baik — pastikan SEMUA saran tetap feasible dengan free tier: "
+      + "Colab T4, Kaggle P100, Drive 15GB, Hugging Face, NIM/OpenRouter free. "
+      + "Jangan sarankan yang butuh cluster, kartu kredit, atau GPU enterprise.\n\n"
       + "Format:\n"
       + "## Kelemahan Rencana Awal\n"
       + "- [daftar 3-5 kelemahan spesifik]\n\n"
@@ -327,12 +354,27 @@ ${p.baseline ? `- **Baseline**: ${p.baseline}` : ""}`,
 
   return `${paperList}
 
+## RESOURCES FREE TIER YANG TERSEDIA
+- **Google Colab free**: GPU T4 16GB VRAM, sesi ~4-12 jam. Mount Google Drive untuk checkpoint & resume.
+- **Kaggle free**: GPU P100 16GB VRAM, ~30 jam/minggu. Alternatif saat Colab habis.
+- **Hugging Face free**: Model hosting, dataset (mirror), free inference API.
+- **NVIDIA NIM free tier**: LLM API (meta/llama-3.1-8b-instruct) gratis tanpa kartu.
+- **OpenRouter free**: LLM API auto-routing ke model gratis.
+- **Google Drive 15GB**: Simpan dataset & checkpoint.
+- **GitHub**: Kode & CI gratis.
+
 ## PANDUAN
-Kita pakai Google Colab free tier (T4 16GB / L4 24GB). Tujuan: cari paper PALING feasible.
+Kita pakai Google Colab free tier (T4 16GB / L4 24GB) sebagai resource utama.
+Tujuan: cari paper PALING feasible dengan free tier saja.
+
+Colab free:
+- GPU T4 16GB VRAM, sesi ~4-12 jam
+- Bisa mount Google Drive untuk simpan checkpoint & resume setelah disconnect
+- Training >12 jam tetap bisa asal ada checkpoint per epoch
 
 Skala skor:
 - 7-10: Ideal! Model kecil, dataset ringan, code ready, training <12 jam. Contoh: fine-tuning BERT.
-- 4-6: Mungkin dengan penyesuaian. Quantization, subset dataset, optimasi training.
+- 4-6: Mungkin dengan penyesuaian. Quantization, subset dataset, optimasi training, checkpoint & resume.
 - 1-3: Sulit. Model besar, dataset besar, butuh multi-GPU.
 
 PENTING: Banyak paper bisa dikerjakan SEBAGIAN di Colab. Jika model besar, mungkin hanya inference atau fine-tuning layer terakhir. Jika dataset besar, bisa pakai subset. Jangan langsung "tidak doable".
@@ -347,8 +389,8 @@ Untuk setiap paper, score 1-10 dengan reason spesifik:
 - Model size, perlu quantization?
 - Dataset size, bisa pakai subset?
 - Code official?
-- Estimasi training di T4?
-- Bagian mana yang BISA di Colab: full training? fine-tune? inference? subset?
+- Estimasi training di T4 (berapa jam? bisa dipecah dengan checkpoint?)
+- Bagian mana yang BISA di Colab: full training? fine-tune? inference? subset? dengan checkpoint resume?
 
 CRITICAL: You MUST respond with ONLY valid JSON. Wrap in \`\`\`json ... \`\`\`.
 \`\`\`json
