@@ -166,10 +166,10 @@ function DeepResearchAnalyzer({ paper }: { paper: PaperInfo }) {
       ? `\n🔗 **arXiv**: ${paper.arxivUrl}\n`
       : "";
 
-    await runStep(3, "self_critique", `## Gap Analysis\n${gaps}\n\n## Metode Alternatif\n${ideas}\n\n## Rencana Awal\n${plan}\n\n---\nKRITIK rencana awal di atas. Kriteria WAJIB:\n\n1. JELAS: aplikasi metode paper ini ke domain/kasus LAIN (bukan cuma domain paper aslinya). Misal: ke robotika, medis, game, animasi, dll.\n2. SPESIFIK: jangan \"gunakan dataset lebih baik\", tapi \"ganti dataset X dengan Y karena...\"\n3. Jangan gunakan kata: meningkatkan, memperbaiki, lebih efektif, lebih baik, lebih kompleks.\n4. Pake kata: ganti, tambah, pindah, gunakan, implementasi ulang dengan.\n\nHasilkan FINAL plan dengan format:\n\n## Berdasarkan Paper: ${paper.title}${arxivSection}
+    await runStep(3, "self_critique", `## Gap Analysis\n${gaps}\n\n## Metode Alternatif\n${ideas}\n\n## Rencana Awal\n${plan}\n\n---\nKRITIK rencana awal di atas. SEMUA saran harus tetap feasible di Colab free (T4 16GB). Jangan sarankan robotika berat, cluster, atau GPU enterprise.\n\nKriteria WAJIB:\n\n1. JELAS: aplikasi metode paper ini ke use case LAIN yang masih ringan (bisa di Colab). Misal: validasi silang ke dataset domain lain yang kecil, bukan robotika berat.\n2. SPESIFIK: jangan \"gunakan dataset lebih baik\", tapi \"ganti dataset X dengan Y karena...\"\n3. Jangan gunakan kata: meningkatkan, memperbaiki, lebih efektif, lebih baik, lebih kompleks.\n4. Pake kata: ganti, tambah, pindah, gunakan, implementasi ulang dengan.\n\nHasilkan FINAL plan dengan format:\n\n## Berdasarkan Paper: ${paper.title}${arxivSection}
 
-## Aplikasi ke Domain Lain
-[Jelaskan aplikasi metode ini ke domain/kasus lain selain paper asli]
+## Aplikasi ke Use Case Lain (yang masih ringan)
+[Jelaskan aplikasi ke domain lain yang masih muat Colab]
 
 ## Kelemahan Rencana Awal
 1. [Spesifik: bukan \"dataset kurang\" tapi \"DatasetX tidak mencakup...\"]
@@ -181,7 +181,7 @@ function DeepResearchAnalyzer({ paper }: { paper: PaperInfo }) {
 - Tambah [C] untuk [tujuan spesifik]
 
 ## Final Implementation Plan
-[Rencana final: target use case jelas, arsitektur spesifik, dataset konkret, library versi tertentu, estimasi Colab realistis]
+[Rencana final: target use case jelas & ringan, arsitektur spesifik, dataset konkret & muat Colab, library versi tertentu, estimasi resource T4 realistis]
 
 ### Catatan
 Rencana ini dapat diubah tergantung pertimbangan lanjutan, hasil eksperimen awal, atau ketersediaan resource.`);
