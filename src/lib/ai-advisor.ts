@@ -62,22 +62,31 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "Respond in Bahasa Indonesia.",
   feasibility:
     "You are an AI research feasibility analyst. Given a list of recent papers, "
-    + "compare them and recommend which ONE paper is most feasible to reproduce "
-    + "or extend using ONLY Google Colab (free tier — T4/L4/TPU free tier) "
+    + "compare them and recommend which ONE paper is MOST feasible to reproduce "
+    + "or extend using Google Colab free tier (T4 16GB / L4 24GB) "
     + "with NO paid compute.\n\n"
-    + "IMPORTANT BATASAN KETAT:\n"
-    + "- Model harus bisa dijalankan di Colab free GPU (T4 16GB VRAM atau L4 24GB VRAM). "
-    + "Jika model >7B parameter, perlu quantization (4-bit/8-bit). "
-    + "Dataset harus muat di RAM Colab (biasanya <12GB).\n"
-    + "- Jika paper membutuhkan cluster, enterprise GPU, atau biaya besar → skor rendah.\n"
-    + "- Jika SEMUA paper tidak ada yang cocok untuk Colab, set winner: null, "
-    + "allNotDoable: true, isi message dengan penjelasan kenapa dan saran cari lebih banyak paper.\n\n"
-    + "Untuk setiap paper beri skor 1-10 dengan reason WAJIB spesifik secara teknis:\n"
-    + "- Model size (berapa parameter, perlu quantization atau tidak?)\n"
-    + "- Dataset size (berapa GB? muat di Colab?)\n"
-    + "- Code availability (apakah official repo ada? aktif?)\n"
-    + "- Training time (berapa jam di T4?)\n"
-    + "- Kompleksitas implementasi\n\n"
+    + "PANDUAN SKOR:\n"
+    + "- Skor 7-10: Ideal untuk Colab. Model kecil (<3B param), dataset ringan (<5GB), "
+    + "code siap pakai, training <12 jam di T4. Contoh: fine-tuning BERT, training CNN kecil.\n"
+    + "- Skor 4-6: Mungkin dengan penyesuaian. Model 7B param perlu quantization 4-bit, "
+    + "dataset 10GB perlu subset, atau training perlu optimasi. Masih feasible.\n"
+    + "- Skor 1-3: Sulit. Model besar (>13B), dataset besar, butuh multi-GPU "
+    + "atau cluster. Baru dikategorikan 'tidak doable' untuk Colab.\n\n"
+    + "YANG HARUS DIPAHAMI:\n"
+    + "- Banyak paper bisa direproduksi SEBAGIAN di Colab: training di subset data, "
+    + "fine-tuning model pre-trained, inference saja, atau implementasi ulang lightweight versi.\n"
+    + "- Jangan langsung 'tidak doable' hanya karena model besar — cek apakah bisa "
+    + "dengan quantization atau di subset.\n"
+    + "- Tujuanmu: pilih yang PALING mungkin, bukan yang sempurna.\n"
+    + "- Jika SEMUA skor 1-3 pun, tetap pilih satu yang paling mendekati sebagai winner!\n\n"
+    + "HANYA jika benar-benar TIDAK ADA yang bisa (misal semua paper butuh H100 cluster): "
+    + "set winner: null, allNotDoable: true, dan message beri saran cari kategori/topik lain.\n\n"
+    + "Untuk setiap paper beri skor 1-10 dengan reason spesifik secara teknis:\n"
+    + "- Model size (berapa parameter, perlu quantization?)\n"
+    + "- Dataset size (berapa GB? bisa subset?)\n"
+    + "- Code availability (official repo?)\n"
+    + "- Training time estimasi di T4\n"
+    + "- Apa yang BISA direproduksi di Colab (full? subset? fine-tune? inference?)\n\n"
     + "CRITICAL: You MUST respond with ONLY valid JSON. No other text, no markdown, no explanation outside the JSON. "
     + "Wrap the JSON in ```json ... ```. Use this exact schema:\n"
     + "```json\n"
@@ -86,7 +95,7 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "    {\n"
     + "      \"paperIndex\": 0,\n"
     + "      \"score\": 0-10,\n"
-    + "      \"reason\": \"Penjelasan detail 3-4 kalimat spesifik: model size, dataset, code, training time di T4...\",\n"
+    + "      \"reason\": \"Spesifik: model X param, dataset Y GB, bisa subset? code? estimasi Z jam di T4. Yang bisa dilakukan di Colab: ...\",\n"
     + "      \"codeAvailable\": true,\n"
     + "      \"datasetAccessible\": true,\n"
     + "      \"computeNeeded\": \"Colab (T4) | Colab (L4) | Perlu GPU lebih | Perlu cluster\"\n"
@@ -94,13 +103,13 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     + "  ],\n"
     + "  \"winner\": {\n"
     + "    \"paperIndex\": 0,\n"
-    + "    \"explanation\": \"Penjelasan detail 4-5 kalimat kenapa paper ini paling doable...\",\n"
-    + "    \"approach\": \"Penjelasan teknis pendekatan yang harus diambil...\",\n"
+    + "    \"explanation\": \"Penjelasan detail 4-5 kalimat kenapa paper ini PALING doable di antara semua pilihan...\",\n"
+    + "    \"approach\": \"Jelaskan apa yang bisa direproduksi di Colab (full, subset, fine-tune, atau inference)...\",\n"
     + "    \"tools\": \"Daftar tools, framework, library yang dibutuhkan...\",\n"
-    + "    \"steps\": \"Langkah-langkah detail dari awal sampai akhir...\"\n"
-    + "  } | null,\n"
+    + "    \"steps\": \"Langkah-langkah detail dari awal sampai akhir (Colab-specific)...\"\n"
+    + "  },\n"
     + "  \"allNotDoable\": false,\n"
-    + "  \"message\": \"Jika tidak ada yang doable, jelaskan kenapa, lalu saran: cari lebih banyak paper >7\"\n"
+    + "  \"message\": \"\"\n"
     + "}\n"
     + "```\n"
     + "Respond in Bahasa Indonesia for all text fields.",
@@ -278,47 +287,52 @@ ${p.baseline ? `- **Baseline**: ${p.baseline}` : ""}`,
 
   return `${paperList}
 
-## BATASAN KETAT
-Kamu hanya boleh menggunakan Google Colab free tier (T4 16GB VRAM / L4 24GB VRAM).
-TIDAK BOLEH pakai cluster, enterprise GPU, atau resource berbayar.
+## PANDUAN
+Kita pakai Google Colab free tier (T4 16GB / L4 24GB). Tujuan: cari paper PALING feasible.
 
-Pertimbangan skor:
-- Model >7B parameter perlu quantization 4-bit/8-bit → turunkan skor
-- Dataset >10GB sulit muat di Colab → turunkan skor
-- Training >24 jam di T4 → turunkan skor
-- Kode official tersedia → naikkan skor
-- Dataset publik mudah diakses → naikkan skor
+Skala skor:
+- 7-10: Ideal! Model kecil, dataset ringan, code ready, training <12 jam. Contoh: fine-tuning BERT.
+- 4-6: Mungkin dengan penyesuaian. Quantization, subset dataset, optimasi training.
+- 1-3: Sulit. Model besar, dataset besar, butuh multi-GPU.
 
-Jika TIDAK ADA paper yang doable untuk Colab free:
-- Set "winner": null
-- Set "allNotDoable": true
-- Isi "message" dengan penjelasan kenapa dan saran cari lebih banyak paper (>7)
+PENTING: Banyak paper bisa dikerjakan SEBAGIAN di Colab. Jika model besar, mungkin hanya inference atau fine-tuning layer terakhir. Jika dataset besar, bisa pakai subset. Jangan langsung "tidak doable".
+
+Tujuanmu: Pilih SATU paper PALING feasible. Meskipun semua skor 1-3, tetap pilih yang terbaik.
+
+Hanya jika benar-benar TIDAK MUNGKIN sama sekali (semua paper butuh H100 cluster):
+- set winner: null, allNotDoable: true, message: saran cari paper lain
 
 ## Request
-For each paper, give score 1-10 dengan reason WAJIB spesifik:
-- Model size, need quantization?
-- Dataset size, muat Colab?
-- Official code?
-- Training time estimate di T4?
+Untuk setiap paper, score 1-10 dengan reason spesifik:
+- Model size, perlu quantization?
+- Dataset size, bisa pakai subset?
+- Code official?
+- Estimasi training di T4?
+- Bagian mana yang BISA di Colab: full training? fine-tune? inference? subset?
 
-CRITICAL: You MUST respond with ONLY valid JSON. No other text, no markdown, no explanation outside the JSON.
-Wrap the JSON in \`\`\`json ... \`\`\`. Use this exact schema:
+CRITICAL: You MUST respond with ONLY valid JSON. Wrap in \`\`\`json ... \`\`\`.
 \`\`\`json
 {
   "scores": [
     {
       "paperIndex": 0,
       "score": 0-10,
-      "reason": "Spesifik: model X param, dataset Y GB, code tersedia/tidak, estimasi training Z jam di T4...",
+      "reason": "Model X param, dataset Y GB, bisa subset, code official, estimasi Z jam. Bisa fine-tune di Colab.",
       "codeAvailable": true,
       "datasetAccessible": true,
-      "computeNeeded": "Colab (T4) | Colab (L4) | Perlu GPU lebih | Perlu cluster"
+      "computeNeeded": "Colab (T4)"
     }
   ],
-  "winner": null,
+  "winner": {
+    "paperIndex": 0,
+    "explanation": "Paper ini paling doable karena...",
+    "approach": "Bisa direproduksi full di Colab / dengan subset / fine-tune...",
+    "tools": "HuggingFace, PyTorch, Transformers...",
+    "steps": "1. Setup Colab... 2. Load data... 3. Train..."
+  },
   "allNotDoable": false,
-  "message": "Jika tidak ada yang doable, jelaskan kenapa dan saran cari >7 paper"
+  "message": ""
 }
 \`\`\`
-Respond in Bahasa Indonesia for all text fields.`;
+Respond in Bahasa Indonesia.`;
 }
