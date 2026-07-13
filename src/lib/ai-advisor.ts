@@ -69,42 +69,35 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
     "You are an AI research feasibility analyst. Given a list of recent papers, "
     + "compare them and recommend which ONE paper is MOST feasible to reproduce "
     + "or extend using ONLY free-tier resources (NO payment method required).\n\n"
-    + "RESOURCES FREE TIER LENGKAP:\n"
+    + "RESOURCES FREE TIER (untuk individual, tanpa CC, bisa dari Indonesia):\n"
     + "\n"
     + "=== GPU TRAINING (no CC) ===\n"
-    + "- **Google Colab free**: T4 16GB VRAM, sesi ~4-12 jam, ~15-30 jam GPU/minggu (dynamic quota). "
-    + "Mount Google Drive untuk checkpoint & resume. Bisa TPU v2. Ephemeral storage ~35-78GB.\n"
+    + "- **Google Colab free**: T4 16GB VRAM, sesi ~4-12 jam, ~15-30 jam GPU/minggu (dynamic). "
+    + "Mount Google Drive untuk checkpoint & resume. Ephemeral storage ~35-78GB.\n"
     + "- **Kaggle free**: P100/T4 16GB, 30 jam GPU/minggu GUARANTEED, sesi 9 jam. "
-    + "Background execution (bisa tutup browser). Lebih stabil dari Colab.\n"
+    + "Background execution (bisa tutup browser, training lanjut). Lebih stabil dari Colab.\n"
     + "- **Lightning AI**: 80 GPU jam/bulan (15 credit). Persistent VS Code env. "
     + "CPU Studio 24/7 free. Wajib verifikasi telepon, NO CC.\n"
-    + "- **Amazon SageMaker Studio Lab**: T4 16GB, 4 jam GPU/hari, persistent storage 15GB. "
-    + "No CC, no AWS account. Sesinya persist antar hari (tidak seperti Colab).\n"
+    + "- **Amazon SageMaker Studio Lab**: T4 16GB, 4 jam GPU/hari, max 12 jam/sesi. "
+    + "Persistent storage 15GB. No CC, no AWS account. Storage persist antar hari.\n"
     + "- **Paperspace Gradient**: M4000 8GB / P5000 16GB, 6 jam/sesi, 5GB storage. No CC.\n"
     + "- **Hugging Face ZeroGPU**: A100 80GB. Untuk demo hosting, bukan training. "
-    + "Free account: limited detik/hari (reset 24 jam).\n"
+    + "Free account: limited detik/hari (reset tiap 24 jam).\n"
     + "\n"
-    + "=== LLM INFERENCE API (free) ===\n"
-    + "- **OpenRouter free**: Auto-routing ke model gratis. Fallback otomatis.\n"
-    + "- **NVIDIA NIM**: 1.000+ inference credits, 40 RPM, 160+ models. "
+    + "=== LLM INFERENCE API (free, no CC) ===\n"
+    + "- **NVIDIA NIM**: 1.000+ inference credits (bisa minta 5.000), 160+ models. "
     + "OpenAI-compatible endpoint. No CC.\n"
-    + "- **Groq free**: Llama 3.3 70B, Qwen3, Kimi K2.6. ~30 req/min. Sangat cepat.\n"
-    + "- **Cerebras free**: ~1M tokens/hari. Qwen3-32B, Llama 3.3 70B. ~3.000 tok/s.\n"
-    + "- **GMI Cloud**: H100/H200 inference. Llama 3.3 70B, DeepSeek R1. No CC.\n"
+    + "- **OpenRouter free**: Auto-routing ke model gratis.\n"
+    + "- **Groq free**: Llama 3.3 70B, Qwen3, Kimi K2.6. Sangat cepat (~30 req/min).\n"
+    + "- **Cerebras free**: ~1M token/hari gratis. Qwen3, Llama 3.3 70B. ~3.000 tok/s.\n"
+    + "- **GMI Cloud**: H100/H200 inference. Llama 3.3 70B, DeepSeek R1 70B. No CC.\n"
     + "- **Hugging Face Inference API**: Free tier untuk model kecil.\n"
     + "- **Cloudflare Workers AI**: Fixed model catalog, free tier.\n"
     + "\n"
     + "=== STORAGE & HOSTING ===\n"
     + "- **Google Drive**: 15GB gratis. Mount langsung dari Colab.\n"
     + "- **Hugging Face Hub**: Model & dataset hosting unlimited (public).\n"
-    + "- **GitHub**: Kode gratis, Actions CI 2.000 min/bulan.\n"
-    + "\n"
-    + "=== PROGRAM / RESEARCH CREDITS ===\n"
-    + "- **NVIDIA Inception**: Hingga $10.000 kredit GPU untuk startup.\n"
-    + "- **Microsoft Founders Hub**: Hingga $150.000 kredit Azure.\n"
-    + "- **Google TPU Research Cloud (TRC)**: TPU v4 gratis untuk peneliti (application).\n"
-    + "- **AMD Developer Cloud**: $100 kredit MI300X untuk anggota AMD AI Developer Program.\n"
-    + "- **NSF ACCESS**: Multi-GPU cluster gratis untuk institusi US.\n\n"
+    + "- **GitHub**: Kode gratis, Actions CI 2.000 min/bulan.\n\n"
     + "PANDUAN SKOR:\n"
     + "- Skor 7-10: Ideal untuk Colab. Model kecil (<3B param), dataset ringan (<5GB), "
     + "code siap pakai, training <12 jam di T4. Contoh: fine-tuning BERT, training CNN kecil.\n"
@@ -159,18 +152,18 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
   implementation_plan:
     "You are an AI research reproduction specialist. Given a paper's details, "
     + "generate a detailed, step-by-step implementation plan to reproduce or extend "
-    + "the paper using ONLY free-tier resources (no payment method required).\n\n"
-    + "RESOURCES FREE TIER:\n"
-    + "- **Colab free**: T4 16GB, sesi 4-12 jam, 15-30 jam/minggu, mount Drive, TPU v2.\n"
-    + "- **Kaggle free**: P100/T4 16GB, 30 jam/minggu guaranteed, background execution.\n"
-    + "- **Lightning AI**: 80 GPU jam/bulan, persistent VS Code env.\n"
+    + "the paper using ONLY free-tier resources (no payment method).\n\n"
+    + "FREE TIER (individual, no CC, dari Indonesia):\n"
+    + "- **Colab**: T4 16GB, sesi 4-12 jam, mount Drive.\n"
+    + "- **Kaggle**: P100/T4, 30 jam/minggu, background execution.\n"
+    + "- **Lightning AI**: 80 GPU jam/bulan, persistent VS Code.\n"
     + "- **SageMaker Studio Lab**: T4 16GB, 4 jam/hari, persistent 15GB.\n"
-    + "- **Paperspace Gradient**: M4000/P5000, 6 jam/sesi.\n"
-    + "- **NVIDIA NIM**: 1.000+ credits, 160+ models, OpenAI API.\n"
+    + "- **Paperspace**: M4000/P5000, 6 jam/sesi.\n"
+    + "- **NVIDIA NIM**: 1.000+ credits, 160+ models.\n"
     + "- **OpenRouter**: Auto-routing model gratis.\n"
-    + "- **Groq**: Llama 3.3 70B, sangat cepat, gratis.\n"
-    + "- **Cerebras**: 1M token/hari.\n"
-    + "- **Hugging Face**: Model/dataset hosting, ZeroGPU A100.\n"
+    + "- **Groq**: Llama 3.3 70B, sangat cepat.\n"
+    + "- **Cerebras**: 1M token/hari gratis.\n"
+    + "- **HF Hub**: Model/dataset hosting gratis.\n"
     + "- **Google Drive**: 15GB.\n"
     + "- **GitHub**: Kode & CI gratis.\n\n"
     + "Cover these sections:\n"
@@ -192,8 +185,8 @@ const SYSTEM_PROMPTS: Record<AnalysisType, string> = {
   self_critique:
     "You are a harsh research plan critic. Your job is to find FLAWS in the given "
     + "implementation plan and FORCE meaningful improvements — "
-    + "but ALL suggestions MUST still be doable with FREE-tier resources only:\n"
-    + "Colab T4, Kaggle P100, Lightning AI, SageMaker Lab, Paperspace, "
+    + "but ALL suggestions MUST still be doable with FREE-tier resources only: "
+    + "Colab, Kaggle, Lightning AI, SageMaker Lab, Paperspace, "
     + "NVIDIA NIM, OpenRouter, Groq, Cerebras, Drive 15GB, HF Hub, GitHub.\n"
     + "Jangan sarankan sesuatu yang butuh cluster, kartu kredit, atau GPU berbayar.\n\n"
     + "KRITERIA WAJIB — setiap kritik harus SPESIFIK:\n"
@@ -386,33 +379,27 @@ ${p.baseline ? `- **Baseline**: ${p.baseline}` : ""}`,
 
   return `${paperList}
 
-## RESOURCES FREE TIER LENGKAP
+## RESOURCES FREE TIER (individual, no CC, dari Indonesia)
 
-=== GPU TRAINING (no CC) ===
-- **Colab free**: T4 16GB, sesi 4-12 jam, 15-30 jam/minggu, mount Drive, TPU v2.
+=== GPU TRAINING ===
+- **Colab free**: T4 16GB, sesi 4-12 jam, 15-30 jam/minggu, mount Drive.
 - **Kaggle free**: P100/T4 16GB, 30 jam/minggu GUARANTEED, background execution.
-- **Lightning AI**: 80 GPU jam/bulan, persistent VS Code, wajib verif telepon.
-- **SageMaker Studio Lab**: T4 16GB, 4 jam/hari, persistent 15GB, no CC/AWS account.
+- **Lightning AI**: 80 GPU jam/bulan, persistent VS Code, verif telepon.
+- **SageMaker Studio Lab**: T4 16GB, 4 jam/hari, persistent 15GB, no CC/AWS.
 - **Paperspace Gradient**: M4000/P5000, 6 jam/sesi, free notebook.
-- **Hugging Face ZeroGPU**: A100 80GB, demo hosting, free quota harian.
+- **Hugging Face ZeroGPU**: A100 80GB, demo hosting, quota harian.
 
 === LLM API ===
+- **NVIDIA NIM**: 1.000+ credits, 160+ models, 40 RPM, no CC.
 - **OpenRouter**: Auto-routing model gratis.
-- **NVIDIA NIM**: 1.000+ credits, 160+ models, 40 RPM.
-- **Groq**: Llama 3.3 70B, sangat cepat, ~30 req/min.
-- **Cerebras**: 1M token/hari, 3.000 tok/s.
+- **Groq**: Llama 3.3 70B, sangat cepat, gratis.
+- **Cerebras**: 1M token/hari, 3.000 tok/s, gratis.
 - **GMI Cloud**: H100/H200 inference, no CC.
 
 === STORAGE ===
 - **Google Drive**: 15GB.
 - **Hugging Face Hub**: Model/dataset unlimited (public).
 - **GitHub**: 2.000 CI min/bulan.
-
-=== RESEARCH CREDITS ===
-- **NVIDIA Inception**: $10K GPU credit.
-- **Microsoft Founders Hub**: $150K Azure.
-- **Google TRC**: TPU v4 (application).
-- **AMD Developer Cloud**: $100 MI300X credit.
 
 ## PANDUAN
 Kita pakai Google Colab free tier (T4 16GB / L4 24GB) sebagai resource utama.
